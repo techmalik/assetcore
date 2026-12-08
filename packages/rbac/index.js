@@ -234,7 +234,7 @@ export const ROLE_DESCRIPTIONS = {
   },
   officer: {
     summary: 'Works assigned jobs on site and logs inspections and defects.',
-    covers: ['Assets (view)', 'Work Orders (update)', 'Inspections (create)', 'Defects (report)'],
+    covers: ['Assets (view)', 'Work Orders (update)', 'Inspections (create)', 'Maintenance and inspections assigned to them (complete)', 'Defects (report)'],
   },
   hse_officer: {
     summary: 'Full access to compliance and inspections.',

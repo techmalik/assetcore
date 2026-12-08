@@ -2,7 +2,8 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { withOrgContext } from '../db.js'
 import { claimsFromReq } from '../claims.js'
-import { requireCap } from '../middleware/rbac.js'
+import { requireCap, hasCap } from '../middleware/rbac.js'
+import { isAssignedTo, requireCapOrAssigned } from '../middleware/assignee.js'
 import { auditFromReq } from '../audit.js'
 import { buildSet, buildInsert } from '../sqlUtil.js'
 import { uploadRoute, DOCUMENT_MIME_TYPES } from '../files.js'
@@ -150,9 +151,27 @@ inspectionsRouter.post('/inspections', requireCap('inspection:create'), async (r
   res.status(201).json(row.data)
 })
 
-inspectionsRouter.patch('/inspections/:id', requireCap('inspection:update'), async (req, res) => {
+// What the named inspector may send without inspection:update: the fields the
+// "Complete" form fills in, and nothing that moves the inspection to somebody
+// else, to another day or onto another asset.
+const INSPECTOR_FIELDS = ['status', 'findings', 'notes', 'checklist_results', 'condition_rating', 'completed_date']
+const INSPECTION_INSPECTOR = { table: 'inspections', column: 'inspector_id' } as const
+
+inspectionsRouter.patch('/inspections/:id', requireCap('inspection:read'), async (req, res) => {
   const parsed = inspectionInput.partial().safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
+
+  // The inspector an inspection is assigned to may complete it, and nothing
+  // else. Reassigning, rescheduling, editing and other people's inspections
+  // still need inspection:update. Without this an Officer could raise an
+  // inspection, be named its inspector, and then be refused when completing it.
+  if (!hasCap(req, 'inspection:update')) {
+    const refuse = () => res.status(403).json({ error: 'forbidden', capability: 'inspection:update' })
+    if (!(await isAssignedTo(req, INSPECTION_INSPECTOR))) return refuse()
+    if (Object.keys(parsed.data).some((k) => !INSPECTOR_FIELDS.includes(k))) return refuse()
+    if (parsed.data.status && parsed.data.status !== 'completed') return refuse()
+  }
+
   const patch: Record<string, unknown> = { ...parsed.data }
   if (patch.status === 'completed' && !patch.completed_date) patch.completed_date = new Date().toISOString().slice(0, 10)
   if (parsed.data.checklist_results) patch.checklist_results = JSON.stringify(parsed.data.checklist_results)
@@ -291,8 +310,9 @@ inspectionsRouter.patch('/inspections/:id', requireCap('inspection:update'), asy
   res.json(row.data)
 })
 
-// Inspection report upload — attach a report file after the inspection is done.
-inspectionsRouter.post('/inspections/:id/report', requireCap('inspection:update'), ...uploadRoute({ subdir: 'inspection-reports', field: 'report', mime: DOCUMENT_MIME_TYPES }, async (req, res, file) => {
+// Inspection report upload: attach a report file after the inspection is done.
+// Open to inspection:update holders and to the inspector it is assigned to.
+inspectionsRouter.post('/inspections/:id/report', requireCap('inspection:read'), requireCapOrAssigned('inspection:update', INSPECTION_INSPECTOR), ...uploadRoute({ subdir: 'inspection-reports', field: 'report', mime: DOCUMENT_MIME_TYPES }, async (req, res, file) => {
   const url = file.url
   const row = await withOrgContext(claimsFromReq(req), async (c) => {
     const { rows } = await c.query('update public.inspections set report_url = $2 where id = $1 returning id, org_id, asset_id', [req.params.id, url])

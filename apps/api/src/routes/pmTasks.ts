@@ -2,7 +2,8 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { withOrgContext } from '../db.js'
 import { claimsFromReq } from '../claims.js'
-import { requireCap } from '../middleware/rbac.js'
+import { requireCap, hasCap } from '../middleware/rbac.js'
+import { isAssignedTo, requireCapOrAssigned } from '../middleware/assignee.js'
 import { auditFromReq } from '../audit.js'
 import { refreshAssetHealth } from '../healthService.js'
 import { buildSet } from '../sqlUtil.js'
@@ -72,9 +73,28 @@ const taskUpdateInput = z.object({
   due_date: z.string().optional(),
 })
 
-pmTasksRouter.patch('/pm-tasks/:id', requireCap('pm:update'), async (req, res) => {
+// What the person a task is assigned to may send without pm:update: the
+// fields the "Mark done" form fills in, and nothing that moves the task to
+// somebody else or to another day.
+const ASSIGNEE_FIELDS = ['status', 'notes', 'checklist_results', 'completed_at']
+const ASSIGNEE_STATUSES = ['in_progress', 'completed']
+const TASK_ASSIGNEE = { table: 'pm_tasks', column: 'assignee_id' } as const
+
+pmTasksRouter.patch('/pm-tasks/:id', requireCap('pm:read'), async (req, res) => {
   const parsed = taskUpdateInput.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
+
+  // The person a task is assigned to may start it and finish it, and nothing
+  // else. Assigning, rescheduling, skipping and other people's tasks still
+  // need pm:update. Without this an Officer could be handed a task, be told
+  // about it, and then be refused when marking it done.
+  if (!hasCap(req, 'pm:update')) {
+    const refuse = () => res.status(403).json({ error: 'forbidden', capability: 'pm:update' })
+    if (!(await isAssignedTo(req, TASK_ASSIGNEE))) return refuse()
+    if (Object.keys(parsed.data).some((k) => !ASSIGNEE_FIELDS.includes(k))) return refuse()
+    if (parsed.data.status && !ASSIGNEE_STATUSES.includes(parsed.data.status)) return refuse()
+  }
+
   const patch = { ...parsed.data }
   if (patch.status === 'completed' && !patch.completed_at) patch.completed_at = new Date().toISOString()
   const { setSql, values } = buildSet(patch, ALLOWED)
@@ -176,9 +196,10 @@ pmTasksRouter.patch('/pm-tasks/:id', requireCap('pm:update'), async (req, res) =
   res.json(row)
 })
 
-// Maintenance report upload (by whoever can update PM tasks). Stored per task
-// and surfaced in the asset's maintenance history + activity feed.
-pmTasksRouter.post('/pm-tasks/:id/report', requireCap('pm:update'), ...uploadRoute({ subdir: 'maintenance-reports', field: 'report', mime: DOCUMENT_MIME_TYPES }, async (req, res, file) => {
+// Maintenance report upload, by whoever can update PM tasks or by the person
+// this task is assigned to (the report is part of finishing their own task).
+// Stored per task and surfaced in the asset's maintenance history + activity feed.
+pmTasksRouter.post('/pm-tasks/:id/report', requireCap('pm:read'), requireCapOrAssigned('pm:update', TASK_ASSIGNEE), ...uploadRoute({ subdir: 'maintenance-reports', field: 'report', mime: DOCUMENT_MIME_TYPES }, async (req, res, file) => {
   const url = file.url
   const row = await withOrgContext(claimsFromReq(req), async (c) => {
     const { rows } = await c.query('update public.pm_tasks set report_url = $2 where id = $1 returning id, org_id, asset_id', [req.params.id, url])
