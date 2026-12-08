@@ -1,4 +1,5 @@
 import express from 'express'
+import { rememberRequest } from './audit.js'
 import helmet from 'helmet'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
@@ -34,6 +35,8 @@ const importBody = express.json({ limit: '5mb' })
 app.use((req, res, next) => (req.path === '/api/assets/import' ? importBody : jsonBody)(req, res, next))
 app.use(pinoHttp({ logger }))
 
+// Before the routes, so every audit row can name the caller's address and browser.
+app.use(rememberRequest)
 app.use('/api', apiRouter)
 
 app.use((req, res) => {

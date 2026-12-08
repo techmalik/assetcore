@@ -20,7 +20,7 @@ export const auditLog: Dataset = {
     const { sql: where, params } = buildAuditWhere(raw)
     const data = await rows(c, `
       select al.created_at, u.full_name as actor_name, u.email as actor_email, al.action, al.entity_type,
-        al.entity_label, al.entity_id, al.ip, al.before, al.after
+        al.entity_label, al.entity_id, al.ip, al.user_agent, al.before, al.after
       from public.audit_log al
       left join public.users u on u.id = al.actor_id
       ${where}
@@ -30,7 +30,7 @@ export const auditLog: Dataset = {
       columns: [
         col('Time', 'created_at', 'datetime', 19), col('Actor', 'actor_name', 'text', 22), col('Actor Email', 'actor_email', 'text', 28),
         col('Action', 'action', 'text', 24), col('Entity Type', 'entity_type', 'text', 16), col('Entity', 'entity_label', 'text', 32),
-        col('Entity ID', 'entity_id', 'text', 38), col('IP', 'ip', 'text', 16),
+        col('Entity ID', 'entity_id', 'text', 38), col('IP', 'ip', 'text', 16), col('Browser details', 'user_agent', 'text', 40),
         col('Before', 'before', 'text', 40), col('After', 'after', 'text', 40),
       ],
       rows: data,

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { withOrgContext } from '../db.js'
 import { claimsFromReq } from '../claims.js'
 import { requireCap } from '../middleware/rbac.js'
+import { parseUserAgent } from '../audit.js'
 
 export const auditRouter = Router()
 
@@ -70,7 +71,10 @@ auditRouter.get('/audit-log', requireCap('audit:read'), async (req, res) => {
     )
     return { rows, total: countRows[0].count }
   })
-  res.json({ rows, total })
+  // Browser, operating system and device are worked out here, on reading, from
+  // the stored User-Agent text: the raw text stays the record, and a better
+  // parser later improves old entries as well as new ones.
+  res.json({ rows: rows.map((r) => ({ ...r, client: parseUserAgent(r.user_agent) })), total })
 })
 
 /** The values the log actually contains, so the filter bar can offer real

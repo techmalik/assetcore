@@ -10,6 +10,8 @@ import { sendMail } from './mailer.js'
 import { requireAuth } from '../middleware/requireAuth.js'
 import { config } from '../config.js'
 import { resolveOrgRole, resolveSiteIds } from './membership.js'
+import { auditAuthEvent } from '../audit.js'
+import { logger } from '../logger.js'
 
 export const authRouter = Router()
 
@@ -55,6 +57,25 @@ async function issueSession(res: import('express').Response, user: { id: string;
   return { accessToken, orgId, roleKey, extraCaps }
 }
 
+type AuthEvent = Parameters<typeof auditAuthEvent>[2]
+
+/**
+ * Records a sign-in or sign-out in the audit log without letting the log
+ * decide whether the person gets in. If the write fails (the database is
+ * briefly unreachable, say), the failure goes to the server log and the
+ * request carries on: an audit problem must not lock a whole organisation out
+ * or, worse, turn a wrong password into a 500. Password changes and resets do
+ * not use this; their audit row is written in the same transaction as the
+ * change, so the two cannot disagree.
+ */
+async function recordAuthEvent(req: Request, event: AuthEvent): Promise<void> {
+  try {
+    await withOwnerClient((c) => auditAuthEvent(c, req, event))
+  } catch (err) {
+    logger.error({ err, action: event.action, userId: event.userId }, 'auth audit entry not written')
+  }
+}
+
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1) })
 
 authRouter.post('/login', loginLimiter, async (req, res) => {
@@ -68,13 +89,29 @@ authRouter.post('/login', loginLimiter, async (req, res) => {
   )
   const user = rows[0]
   if (!user || !(await verifyPassword(user.password_hash, password))) {
+    // A wrong password for a real account is recorded in that person's
+    // organisation, with the email typed and never the password. An email
+    // that matches no account is not recorded: there is no organisation whose
+    // log it belongs in, and writing it to every log (or guessing one from
+    // the email's domain) would show one tenant another tenant's typing.
+    if (user) {
+      await recordAuthEvent(req, {
+        action: 'auth.login_failed', userId: user.id, actorId: null,
+        detail: { email, reason: 'wrong_password' },
+      })
+    }
     return res.status(401).json({ error: 'invalid_credentials' })
   }
   if (user.status !== 'active') {
+    await recordAuthEvent(req, {
+      action: 'auth.login_failed', userId: user.id, actorId: null,
+      detail: { email, reason: 'account_disabled' },
+    })
     return res.status(403).json({ error: 'account_disabled' })
   }
 
   const { accessToken, orgId, roleKey } = await issueSession(res, user)
+  await recordAuthEvent(req, { action: 'auth.login', userId: user.id, actorId: user.id, detail: { email: user.email } })
   res.json({
     accessToken,
     user: {
@@ -111,7 +148,12 @@ authRouter.post('/refresh', async (req, res) => {
 
 authRouter.post('/logout', async (req, res) => {
   const token = req.cookies?.[REFRESH_COOKIE]
-  if (token) await withOwnerClient((c) => consumeToken(c, token, 'refresh'))
+  if (token) {
+    const userId = await withOwnerClient((c) => consumeToken(c, token, 'refresh'))
+    // Only a sign-out that ended a live session is recorded: a second click,
+    // or a cookie that had already expired, signed nobody out.
+    if (userId) await recordAuthEvent(req, { action: 'auth.logout', userId, actorId: userId })
+  }
   res.clearCookie(REFRESH_COOKIE, { path: refreshCookieOpts.path })
   res.status(204).end()
 })
@@ -151,6 +193,11 @@ authRouter.post('/forgot-password', forgotLimiter, async (req, res) => {
   // Always 200 — never reveal whether an email is registered.
   if (user) {
     const token = await withOwnerClient((c) => issueToken(c, user.id, 'reset'))
+    // Actor is null: anyone who knows the email can ask for this link, so the
+    // log must not say the account's owner asked.
+    await recordAuthEvent(req, {
+      action: 'auth.password_reset_request', userId: user.id, actorId: null, detail: { email: user.email },
+    })
     const link = `${config.APP_ORIGIN}/reset-password?token=${token}`
     await sendMail({
       to: user.email,
@@ -179,7 +226,21 @@ authRouter.post('/reset-password', async (req, res) => {
       'update public.users set password_hash = $1, must_change_password = false where id = $2',
       [passwordHash, userId]
     )
+    // The same page takes a reset link and an invite link, and the log should
+    // say which it was. consumeToken stamped the token with this
+    // transaction's now(), so that is the row it just spent. Asked before
+    // revokeAll, which stamps the refresh tokens the same way.
+    const { rows: spent } = await c.query(
+      `select kind from public.auth_tokens
+       where user_id = $1 and kind in ('reset', 'invite') and used_at = now()`,
+      [userId]
+    )
     await revokeAll(c, userId, 'refresh')
+    // Whoever holds the emailed link is taken to be the account's owner.
+    await auditAuthEvent(c, req, {
+      action: spent[0]?.kind === 'invite' ? 'auth.invite_accept' : 'auth.password_reset',
+      userId, actorId: userId,
+    })
     return true
   })
   if (!ok) return res.status(400).json({ error: 'invalid_or_expired_token' })
@@ -206,6 +267,7 @@ authRouter.post('/change-password', requireAuth, async (req, res) => {
       [passwordHash, req.claims!.sub]
     )
     await revokeAll(c, req.claims!.sub, 'refresh')
+    await auditAuthEvent(c, req, { action: 'auth.password_change', userId: user.id, actorId: user.id })
   })
   // Every other session is signed out, which is the point. This one gets a
   // fresh session: it used to lose its refresh token with the rest and be

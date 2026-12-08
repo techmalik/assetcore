@@ -1,16 +1,101 @@
 import { useState, useEffect } from 'react'
 import { listAuditLog, auditFacets } from '../../lib/db/audit.js'
-import { actionLabel, actionColor, entityTypeLabel } from '../../lib/auditLabels.js'
+import { entityTypeLabel } from '../../lib/auditLabels.js'
+import { auditActionLabel, auditActionColor, actorText, clientText, failReason, changeRows, NOT_RECORDED } from '../../lib/db/auditDetails.js'
 import { errorText } from '../../lib/errors'
 import { useResource } from '../../lib/useResource'
 import TableState from '../../components/TableState.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
+import Modal from '../../components/Modal.jsx'
 
 // ── Audit Log Tab ─────────────────────────────────────────────────────────────
 
 
+// Year and seconds included: without them two events a year apart rendered
+// identically.
+function when(ts) {
+  return new Date(ts).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+}
+
+function Field({ label, children, mono }) {
+  return (
+    <div style={{display:'flex',gap:12,padding:'7px 0',borderBottom:'var(--bdr)',fontSize:12}}>
+      <div style={{width:130,flexShrink:0,color:'var(--n500)'}}>{label}</div>
+      <div style={{flex:1,minWidth:0,color:'var(--n800)',wordBreak:'break-word',fontFamily:mono?'var(--ff-m)':undefined,fontSize:mono?11:12}}>{children}</div>
+    </div>
+  )
+}
+
+/**
+ * Everything the log holds about one entry: who, when, what, to which record,
+ * from which address and device, and the data before and after. The table
+ * shows four columns; the rest was stored but there was nowhere to read it.
+ */
+function AuditDetails({ row, onClose }) {
+  const client = clientText(row)
+  const changes = changeRows(row)
+  const both = !!row.before && !!row.after
+  const reason = failReason(row)
+  const th = {padding:'6px 8px',textAlign:'left',fontSize:10,fontWeight:600,letterSpacing:'.05em',textTransform:'uppercase',color:'var(--n500)',borderBottom:'var(--bdr)'}
+  const td = {padding:'6px 8px',fontSize:11,color:'var(--n800)',verticalAlign:'top',wordBreak:'break-word',borderBottom:'var(--bdr)'}
+  return (
+    <Modal title="Audit entry" width={640} onClose={onClose}
+      footer={<button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>}>
+      <Field label="Who">
+        {actorText(row)}
+        {row.actor?.full_name && row.actor?.email && <span style={{color:'var(--n500)'}}> ({row.actor.email})</span>}
+      </Field>
+      <Field label="When">{when(row.created_at)}</Field>
+      <Field label="What happened">
+        <span style={{fontWeight:500,color:auditActionColor(row.action)}}>{auditActionLabel(row.action)}</span>
+        {reason && <span style={{color:'var(--n600)'}}>: {reason}</span>}
+      </Field>
+      <Field label="Record affected">
+        {row.entity_label || <span style={{color:'var(--n400)'}}>No name recorded</span>}
+        <span style={{color:'var(--n500)',marginLeft:6}}>{entityTypeLabel(row.entity_type)}</span>
+      </Field>
+      <Field label="IP address" mono>{row.ip || NOT_RECORDED}</Field>
+      <Field label="Browser">{client.browser}</Field>
+      <Field label="Operating system">{client.os}</Field>
+      <Field label="Device type">{client.device}</Field>
+      {/* The text the browser sent, unedited, for anyone who wants to check
+          the three lines above against it. */}
+      <Field label="Raw user agent" mono>{row.user_agent || NOT_RECORDED}</Field>
+
+      <div style={{fontSize:12,fontWeight:600,color:'var(--n700)',margin:'16px 0 6px'}}>
+        {both ? 'What changed' : 'Data recorded'}
+      </div>
+      {changes.length === 0 ? (
+        <div style={{fontSize:12,color:'var(--n500)'}}>
+          {both ? 'The before and after data are the same.' : 'No data was recorded with this entry.'}
+        </div>
+      ) : (
+        <div className="table-scroll"><table style={{width:'100%',borderCollapse:'collapse',tableLayout:'fixed'}}>
+          <thead>
+            <tr style={{background:'var(--n50)'}}>
+              <th style={{...th,width:'26%'}}>Field</th>
+              {(both || row.before) && <th style={th}>Before</th>}
+              {(both || row.after) && <th style={th}>After</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {changes.map(c => (
+              <tr key={c.field}>
+                <td style={{...td,fontFamily:'var(--ff-m)',color:'var(--n600)'}}>{c.field}</td>
+                {(both || row.before) && <td style={td}>{c.before || <span style={{color:'var(--n400)'}}>(empty)</span>}</td>}
+                {(both || row.after) && <td style={td}>{c.after || <span style={{color:'var(--n400)'}}>(empty)</span>}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+    </Modal>
+  )
+}
+
 export default function AuditTab() {
   const [offset, setOffset] = useState(0)
+  const [selected, setSelected] = useState(null) // the entry whose details are open
   // Facets come from the log itself, so the dropdowns only ever offer a value
   // that has at least one row behind it — a list of every action the app could
   // write would mostly be dead ends.
@@ -100,7 +185,7 @@ export default function AuditTab() {
         </select>
         <select style={sel} value={filters.action} onChange={e => set('action', e.target.value)}>
           <option value="">All activity</option>
-          {facets.actions.map(a => <option key={a} value={a}>{actionLabel(a)}</option>)}
+          {facets.actions.map(a => <option key={a} value={a}>{auditActionLabel(a)}</option>)}
         </select>
         <select style={sel} value={filters.entity_type} onChange={e => set('entity_type', e.target.value)}>
           <option value="">All entity types</option>
@@ -128,25 +213,25 @@ export default function AuditTab() {
           <div className="table-scroll"><table style={{width:'100%',borderCollapse:'collapse'}}>
             <thead style={{position:'sticky',top:0,zIndex:10}}>
               <tr style={{background:'var(--n50)'}}>
-                {['Time','Actor','Action','Entity'].map(h => (
+                {['Time','Actor','Action','Entity','IP address',''].map(h => (
                   <th key={h} style={{padding:'8px 14px',textAlign:'left',fontSize:10,fontWeight:600,letterSpacing:'.05em',textTransform:'uppercase',color:'var(--n500)',borderBottom:'var(--bdr)'}}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {rows.map(r => (
-                <tr key={r.id} style={{borderBottom:'var(--bdr)'}}>
-                  {/* Year and seconds included: without them two events a year
-                      apart rendered identically. */}
+                // The whole row opens the details; the button at the end is the
+                // same thing for someone using the keyboard.
+                <tr key={r.id} onClick={() => setSelected(r)} style={{borderBottom:'var(--bdr)',cursor:'pointer'}}>
                   <td style={{padding:'9px 14px',fontFamily:'var(--ff-m)',fontSize:11,color:'var(--n500)',whiteSpace:'nowrap'}}>
-                    {new Date(r.created_at).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+                    {when(r.created_at)}
                   </td>
                   <td style={{padding:'9px 14px',fontSize:12,color:'var(--n700)',whiteSpace:'nowrap'}}>
-                    {r.actor?.full_name || r.actor?.email || 'System'}
+                    {actorText(r)}
                   </td>
                   <td style={{padding:'9px 14px'}}>
-                    <span style={{fontSize:12,fontWeight:500,color:actionColor(r.action)}}>
-                      {actionLabel(r.action)}
+                    <span style={{fontSize:12,fontWeight:500,color:auditActionColor(r.action)}}>
+                      {auditActionLabel(r.action)}
                     </span>
                   </td>
                   {/* The snapshot label written with the row (0018). This cell
@@ -161,12 +246,22 @@ export default function AuditTab() {
                       <span style={{color:'var(--n400)',fontSize:11,marginLeft:6}}>{entityTypeLabel(r.entity_type)}</span>
                     )}
                   </td>
+                  <td style={{padding:'9px 14px',fontFamily:'var(--ff-m)',fontSize:11,color:'var(--n500)',whiteSpace:'nowrap'}}>
+                    {r.ip || ''}
+                  </td>
+                  <td style={{padding:'9px 14px',textAlign:'right'}}>
+                    <button type="button" onClick={e => { e.stopPropagation(); setSelected(r) }}
+                      style={{height:24,padding:'0 8px',border:'1px solid var(--n200)',borderRadius:3,background:'var(--n0)',fontSize:11,color:'var(--n600)',cursor:'pointer'}}>
+                      Details
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table></div>
         </TableState>
       </div>
+      {selected && <AuditDetails row={selected} onClose={() => setSelected(null)} />}
     </div>
   )
 }

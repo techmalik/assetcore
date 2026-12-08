@@ -1,0 +1,30 @@
+-- ============================================================================
+-- 0035_audit_request_details
+-- Owner review: "make sure that audit logs work well. make sure they register
+-- logins, IP addresses, computer details, browser details etc."
+--
+-- audit_log already had an `ip` column (0001). It had nowhere to keep what the
+-- caller's browser said about itself, so the log could say where a change came
+-- from but not from what: a phone, a laptop, which browser.
+--
+-- user_agent holds the browser's own User-Agent header as it was sent, cut to
+-- a sane length by the API. It is kept raw on purpose: browser names and
+-- versions are worked out when the log is read (apps/api/src/audit.ts), so a
+-- better parser later improves old entries too, and the original text is
+-- still there for anyone who wants to check it.
+--
+-- Nothing is backfilled: entries written before this have no user agent and
+-- never will, and the log shows them as "Not recorded".
+--
+-- No new policy or grant is needed. The select and insert policies on
+-- audit_log are per row (org_id = current_org_id()), and assetcore_app's
+-- table-level select and insert cover a new column.
+--
+-- Sign-ins, sign-outs and password events are written from this release on as
+-- ordinary audit_log rows (action `auth.*`, entity type `user`), one per
+-- organisation the person is an active member of. That needs no schema change
+-- either: action and entity_type are free text.
+-- Idempotent.
+-- ============================================================================
+
+alter table public.audit_log add column if not exists user_agent text;
