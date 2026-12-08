@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { NOTIFICATION_EMAIL_DEFAULT_KINDS } from '@assetcore/domain'
 import { USERS, ORG_A, SITE_A1 } from './fixtures.js'
 import { apiAs, uniqueSuffix, withClient, type Api } from './helpers.js'
 import { notificationEmail, dispatchNotificationEmails } from '../src/notificationMailer.js'
@@ -63,12 +62,20 @@ describe('repeating inspections', () => {
 })
 
 describe('email alerts', () => {
-  it('the database and the app agree on which alerts email by default', async () => {
-    // Kinds that stay in the app only, beside every kind that emails.
-    const quiet = ['wo_status', 'wo_comment', 'low_stock', 'approval_requested', 'something_new']
+  it('every kind of alert is emailed unless the person has switched it off', async () => {
     const rows = await withClient(async (c) => (await c.query(
-      'select k, public.notification_email_default(k) as on from unnest($1::text[]) k', [[...NOTIFICATION_EMAIL_DEFAULT_KINDS, ...quiet]])).rows)
-    expect(rows.filter((r) => r.on).map((r) => r.k).sort()).toEqual([...NOTIFICATION_EMAIL_DEFAULT_KINDS].sort())
+      'select bool_and(public.notification_email_default(k)) as all_on from unnest($1::text[]) k',
+      [['wo_assigned', 'wo_transition', 'wo_comment', 'approval_pending', 'low_stock', 'a_kind_added_later']])).rows)
+    expect(rows[0].all_on).toBe(true)
+
+    // A saved "no email" for a kind still wins over the default.
+    await withClient((c) => c.query(
+      `insert into public.notification_preferences (user_id, org_id, kind, in_app, email) values ($1, $2, 'wo_assigned', true, false)
+       on conflict (org_id, user_id, kind) do update set email = false`, [USERS.viewerA.id, ORG_A]))
+    const wo = await ownerApi.post('/api/work-orders').send({ title: `Muted ${uniqueSuffix()}`, type: 'corrective', assignee_id: USERS.viewerA.id })
+    const row = await withClient(async (c) => (await c.query(
+      `select email_state, in_app from public.notifications where entity_id = $1 and kind = 'wo_assigned'`, [wo.body.id])).rows[0])
+    expect(row).toEqual({ email_state: null, in_app: true })
   })
 
   it('an assignment is queued for email, and a muted kind is not', async () => {

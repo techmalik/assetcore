@@ -135,7 +135,12 @@ orgMembersRouter.post('/org/members/invite', async (req, res) => {
       action: 'user.invite', entityType: 'membership', entityId: membership[0].id,
       after: { email, full_name, role_key },
     })
-    return { userId, token }
+    const { rows: names } = await c.query(
+      `select o.name as org_name, r.label as role_label
+         from public.organizations o left join public.roles r on r.key = $2 where o.id = $1`,
+      [orgId, role_key]
+    )
+    return { userId, token, orgName: names[0]?.org_name ?? null, roleLabel: names[0]?.role_label ?? null }
   })
   if (isFail(out)) return res.status(out.status).json({ error: out.error })
 
@@ -146,12 +151,37 @@ orgMembersRouter.post('/org/members/invite', async (req, res) => {
   // confirmation differently when there is no relay and the admin has to
   // pass the link on by hand.
   let emailSent = false
+  const origin = config.APP_ORIGIN.replace(/\/+$/, '')
+  const where = out.orgName ? `${out.orgName} on AssetCore` : 'AssetCore'
+  const hello = full_name ? `Hello ${full_name},` : 'Hello,'
+  const asRole = out.roleLabel ? ` as ${out.roleLabel}` : ''
   if (out.token) {
-    inviteLink = `${config.APP_ORIGIN}/reset-password?token=${out.token}`
+    inviteLink = `${origin}/reset-password?token=${out.token}`
+    // The email is the whole of a new person's instructions, so it says what
+    // they were added to, as what, and what to do in order. It used to be one
+    // line with a link.
     const sent = await sendMail({
       to: email,
-      subject: "You've been invited to AssetCore",
-      text: `You've been invited to join AssetCore. Set your password: ${inviteLink}\n\nThis link expires in 7 days.`,
+      subject: `You have been added to ${where}`,
+      text: [
+        hello, '',
+        `You have been added to ${where}${asRole}.`, '',
+        'To get started:',
+        `1. Choose your password: ${inviteLink}`,
+        `2. Sign in at ${origin} with this email address (${email}) and the password you chose.`,
+        '3. Open Settings, Profile and check your name and phone number.', '',
+        'You will then see the assets and work your role gives you access to.',
+        'The link in step 1 works once and expires in 7 days. If it has expired, ask your administrator to send a new one.',
+      ].join('\n'),
+    })
+    emailSent = sent.delivered
+  } else {
+    // Someone who already has an AssetCore account keeps their password, so
+    // there is no link to send; they used to be added without being told.
+    const sent = await sendMail({
+      to: email,
+      subject: `You have been added to ${where}`,
+      text: [hello, '', `You have been added to ${where}${asRole}.`, '', `Sign in at ${origin} with the password you already use for AssetCore.`].join('\n'),
     })
     emailSent = sent.delivered
   }

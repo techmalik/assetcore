@@ -57,8 +57,8 @@ const orgPatch = z.object({
   fx_rate_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 })
 
-// RLS (org_update policy) restricts this to role_key = 'owner' — a non-owner
-// caller updates 0 rows, surfaced here as 403 rather than a silent no-op.
+// RLS (org_update policy, 0034) restricts this to the owner and admins: anyone
+// else updates 0 rows, surfaced here as 403 rather than a silent no-op.
 orgRouter.patch('/org', async (req, res) => {
   const parsed = orgPatch.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })

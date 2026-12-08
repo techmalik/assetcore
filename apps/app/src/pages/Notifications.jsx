@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useNotifications } from '../lib/NotificationsContext'
-import { NOTIFICATION_EMAIL_DEFAULT_KINDS } from '@assetcore/domain'
 import { getPreferences, upsertPreference, getEmailStatus, sendTestEmail } from '../lib/db/notifications'
 import { notificationHref, notificationLinkLabel } from '../lib/notificationLink'
 import { useToast } from '../lib/ToastContext'
@@ -78,9 +77,9 @@ const PREF_KINDS = [
   // that does nothing. (pm_due kept — 0016 gives it a real producer.)
 ]
 
-// With no saved choice, email follows the server's default for the kind
-// (notification_email_default, 0032), so the switch shows what will happen.
-const emailDefault = (kind) => NOTIFICATION_EMAIL_DEFAULT_KINDS.includes(kind)
+// With no saved choice every kind is emailed (notification_email_default,
+// 0034), so the switch shows what will happen.
+const emailDefault = () => true
 
 export default function Notifications() {
   const nav = useNavigate()

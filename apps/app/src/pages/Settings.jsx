@@ -209,7 +209,7 @@ const CURRENCIES = [
 
 function CurrencyCard() {
   const { org, refreshOrg, roleKey } = useAuth()
-  const canEdit = roleKey === 'owner'
+  const canEdit = roleKey === 'owner' || roleKey === 'admin'
   const [form, setForm] = useState({ base_currency: CURRENCY_CODE, secondary_currency: '', fx_rate: '', fx_rate_at: '' })
   const [saving, setSaving] = useState(false)
   const [ok, setOk] = useState(null)
@@ -250,7 +250,7 @@ function CurrencyCard() {
       })
       await refreshOrg?.()
       setOk('Currency saved.')
-    } catch (e) { setErr(errorText(e, undefined, { forbidden: 'Only the Org Owner can change currency.' })) }
+    } catch (e) { setErr(errorText(e, undefined, { forbidden: 'Only the System Admin or an Admin can change currency.' })) }
     finally { setSaving(false) }
   }
 
@@ -323,7 +323,7 @@ function CurrencyCard() {
         )}
       </div>
       {!canEdit && (
-        <div style={{ fontSize: 11, color: 'var(--n400)', marginTop: 10 }}>Only the Org Owner can change currency.</div>
+        <div style={{ fontSize: 11, color: 'var(--n400)', marginTop: 10 }}>Only the System Admin or an Admin can change currency.</div>
       )}
       {canEdit && (
         <button onClick={save} disabled={saving} className="btn btn-primary" style={{ marginTop: 16, height: 36, padding: '0 20px', fontSize: 13 }}>
@@ -335,10 +335,11 @@ function CurrencyCard() {
 }
 
 function OrgTab() {
-  // PATCH /org is owner-only (the database refuses anyone else), so the form
-  // is too. It used to open for admins and managers, whose saves then failed.
+  // PATCH /org is for the owner and admins (the database refuses anyone else,
+  // 0034), so the form is too. It used to open for managers as well, whose
+  // saves then failed.
   const { org, roleKey } = useAuth()
-  const canEdit = roleKey === 'owner'
+  const canEdit = roleKey === 'owner' || roleKey === 'admin'
   const [form, setForm] = useState({ name: '', short_name: '', region: '' })
   const [saving, setSaving] = useState(false)
   const [ok, setOk]   = useState(null)
@@ -366,7 +367,7 @@ function OrgTab() {
         <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--n800)', marginBottom: 16 }}>Organisation details</div>
         {!canEdit && (
           <div style={{ background: 'var(--n50)', border: 'var(--bdr)', borderRadius: 4, padding: '8px 14px', fontSize: 12, color: 'var(--n500)', marginBottom: 12 }}>
-            Only the Org Owner can edit organisation details.
+            Only the System Admin or an Admin can edit organisation details.
           </div>
         )}
         <SuccessBanner msg={ok} />
