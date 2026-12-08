@@ -22,6 +22,8 @@ const OPEN_TO_ANY_MEMBER: Record<string, string> = {
   'POST /notifications/:id/read': "the caller's own notifications",
   'POST /notifications/:id/unread': "the caller's own notifications",
   'POST /notifications/read-all': "the caller's own notifications",
+  'GET /notifications/email-status': 'whether the server can send email at all; no data',
+  'POST /notifications/email-test': "sends one test email to the caller's own address only",
   'GET /notification-preferences': "the caller's own preferences",
   'PUT /notification-preferences': "the caller's own preferences",
   'GET /exports': 'lists only the datasets the caller may export (checked per dataset)',

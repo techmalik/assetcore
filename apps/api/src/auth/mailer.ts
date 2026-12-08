@@ -14,6 +14,10 @@ const transport = config.SMTP_HOST
     })
   : null
 
+/** Whether a relay is configured at all: the Preferences screen says so, and
+ * the notification mail job skips rather than queues without one. */
+export const mailConfigured = transport !== null
+
 /** Sends if a relay is configured; otherwise reports that it was not
  * delivered, so the caller can fall back to showing the link.
  *

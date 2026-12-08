@@ -2,7 +2,7 @@ import StatusBadge from '../../components/StatusBadge.jsx'
 import { fmtDate } from '../../lib/dates'
 import { TASK_STATUS, FREQ_LABEL } from './shared.jsx'
 
-export function TasksTable({ tasks, onComplete, onAssign, onReport }) {
+export function TasksTable({ tasks, onComplete, onAssign, onReport, focusId }) {
   return (
     <>
       <table className="table-view-desktop" style={{width:'100%',borderCollapse:'collapse'}}>
@@ -17,7 +17,7 @@ export function TasksTable({ tasks, onComplete, onAssign, onReport }) {
           {tasks.map(t => {
             const sc = TASK_STATUS[t.status] || TASK_STATUS.pending
             return (
-              <tr key={t.id} className="row-hover" style={{borderBottom:'var(--bdr)'}}>
+              <tr key={t.id} id={`pm-task-${t.id}`} className="row-hover" style={{borderBottom:'var(--bdr)',background:t.id===focusId?'var(--b50)':undefined}}>
                 <td style={{padding:'10px 14px'}}>
                   <div style={{fontSize:12,fontWeight:500,color:'var(--n900)',whiteSpace:'nowrap',maxWidth:200,overflow:'hidden',textOverflow:'ellipsis'}}>{t.title}</div>
                 </td>
@@ -50,7 +50,7 @@ export function TasksTable({ tasks, onComplete, onAssign, onReport }) {
                 </td>
                 <td style={{padding:'10px 14px'}}>
                   <div style={{display:'flex',gap:10,whiteSpace:'nowrap'}}>
-                    {t.status !== 'completed' && t.status !== 'skipped' && (
+                    {onComplete && t.status !== 'completed' && t.status !== 'skipped' && (
                       <button onClick={() => onComplete(t)} className="row-action" style={{fontSize:11,color:'var(--b600)'}}>Mark done</button>
                     )}
                     {onAssign && t.status !== 'completed' && t.status !== 'skipped' && (
@@ -93,7 +93,7 @@ export function TasksTable({ tasks, onComplete, onAssign, onReport }) {
                   {onAssign && t.status !== 'completed' && t.status !== 'skipped' && (
                     <button onClick={() => onAssign(t)} className="btn btn-secondary" style={{height:36,padding:'0 14px',fontSize:12}}>{t.assignee ? 'Reassign' : 'Assign'}</button>
                   )}
-                  {t.status !== 'completed' && t.status !== 'skipped' && (
+                  {onComplete && t.status !== 'completed' && t.status !== 'skipped' && (
                     <button onClick={() => onComplete(t)} className="btn btn-secondary" style={{height:36,padding:'0 14px',fontSize:12}}>Mark done</button>
                   )}
                 </div>

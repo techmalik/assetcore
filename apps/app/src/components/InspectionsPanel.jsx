@@ -42,6 +42,9 @@ const KIND_META = {
 }
 
 /** An inspection still open past its scheduled date. Drives the tab badge. */
+const REPEAT_LABEL = { daily:'Every day', weekly:'Every week', monthly:'Every month', quarterly:'Every 3 months', semi_annual:'Every 6 months', annual:'Every year' }
+const REPEAT_AHEAD = { daily:'one day', weekly:'one week', monthly:'one month', quarterly:'three months', semi_annual:'six months', annual:'one year' }
+
 function isOverdue(ins) {
   if (ins.status === 'completed') return false
   if (!ins.scheduled_date) return false
@@ -51,7 +54,7 @@ function isOverdue(ins) {
 // ── Create Modal ─────────────────────────────────────────────────────────────
 function InspectionModal({ onClose, onSaved, sites, assets, users, templates }) {
   const today = todayISO()
-  const [form, setForm] = useState({ title:'', kind:'condition', scheduled_date:today, asset_id:'', site_id:'', inspector_id:'', template_id:'', notes:'' })
+  const [form, setForm] = useState({ title:'', kind:'condition', scheduled_date:today, asset_id:'', site_id:'', inspector_id:'', template_id:'', notes:'', repeat_frequency:'' })
   const [saving, setSaving] = useState(false)
   const [err, setErr]       = useState(null)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -69,6 +72,7 @@ function InspectionModal({ onClose, onSaved, sites, assets, users, templates }) 
         site_id:        form.site_id || null,
         inspector_id:   form.inspector_id || null,
         template_id:    form.template_id || null,
+        repeat_frequency: form.repeat_frequency || null,
         notes:          form.notes   || null,
         status:         'scheduled',
       })
@@ -102,6 +106,17 @@ function InspectionModal({ onClose, onSaved, sites, assets, users, templates }) 
               <input type="date" value={form.scheduled_date} onChange={e=>set('scheduled_date',e.target.value)} style={inp}/>
             </label>
           </div>
+          <label style={lbl}>Repeats
+            <select value={form.repeat_frequency} onChange={e=>set('repeat_frequency',e.target.value)} style={{...inp,appearance:'none'}}>
+              <option value="">Does not repeat</option>
+              {Object.entries(REPEAT_LABEL).map(([k,v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+          {form.repeat_frequency && (
+            <p style={{fontSize:11.5,color:'var(--n500)',lineHeight:1.5,marginTop:-6}}>
+              When this inspection is completed, the next one is scheduled automatically {REPEAT_AHEAD[form.repeat_frequency]} later, with the same inspector and checklist. The inspector is reminded a week before each one and told if it goes overdue.
+            </p>
+          )}
           <label style={lbl}>Checklist
             <select value={form.template_id} onChange={e=>set('template_id',e.target.value)} style={{...inp,appearance:'none'}}>
               <option value="">— No checklist —</option>
@@ -203,7 +218,7 @@ function FindingsModal({ inspection, onClose, onSaved, readOnly = false }) {
     if (rating == null) return setErr('An overall condition rating is required — it is what the asset’s condition score reads.')
     setSaving(true); setErr(null)
     try {
-      await updateInspection(inspection.id, {
+      const saved = await updateInspection(inspection.id, {
         status: 'completed',
         condition_rating: rating,
         findings,
@@ -225,6 +240,7 @@ function FindingsModal({ inspection, onClose, onSaved, readOnly = false }) {
           inspection_id: inspection.id,
         })
       }
+      if (saved?.next_inspection) toast.success(`Inspection completed. The next one is scheduled for ${fmtDate(saved.next_inspection.scheduled_date)}.`)
       onSaved()
     } catch (e) {
       setErr(errorText(e, 'Failed to save.', { condition_rating_required: 'An overall condition rating is required.' }))
@@ -519,6 +535,7 @@ export default function InspectionsPanel({ embedded = false, selectedId = null, 
                     <td style={{padding:'11px 14px'}}>
                       <div style={{fontSize:13,fontWeight:500,color:'var(--n900)',maxWidth:220,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{ins.title}</div>
                       {ins.findings && <div style={{fontSize:11,color:'var(--n500)',marginTop:2,maxWidth:220,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{ins.findings}</div>}
+                      {ins.repeat_frequency && <div style={{fontSize:11,color:'var(--n500)',marginTop:2}}>↻ {REPEAT_LABEL[ins.repeat_frequency]}</div>}
                     </td>
                     <td style={{padding:'11px 14px',whiteSpace:'nowrap'}}>
                       <span style={{fontSize:11,fontWeight:500,color:km.c}}>{km.label}</span>
@@ -543,9 +560,14 @@ export default function InspectionsPanel({ embedded = false, selectedId = null, 
                     </td>
                     <td style={{padding:'11px 14px'}}>
                       <div style={{display:'flex',gap:10,whiteSpace:'nowrap'}}>
-                        <button onClick={() => setModal(ins)} style={{fontSize:11,color:'var(--b600)',background:'none',border:'none',cursor:'pointer',padding:0}}>
-                          {ins.status === 'completed' ? 'View' : 'Complete'}
-                        </button>
+                        {/* Completing is a PATCH gated on inspection:update. An
+                            officer can raise an inspection but not complete one,
+                            and used to fill the whole form in before being refused. */}
+                        {(ins.status === 'completed' || canReassign) && (
+                          <button onClick={() => setModal(ins)} style={{fontSize:11,color:'var(--b600)',background:'none',border:'none',cursor:'pointer',padding:0}}>
+                            {ins.status === 'completed' ? 'View' : 'Complete'}
+                          </button>
+                        )}
                         {ins.status !== 'completed' && canReassign && (
                           <button onClick={() => setAssigning(ins)} style={{fontSize:11,color:'var(--n500)',background:'none',border:'none',cursor:'pointer',padding:0}}>
                             {ins.inspector ? 'Reassign' : 'Assign'}

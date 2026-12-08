@@ -16,7 +16,7 @@ export function ScheduleModal({ onClose, onSaved, users, assets }) {
     if (!form.title.trim()) return setErr('Title is required.')
     setSaving(true); setErr(null)
     try {
-      await createPMSchedule({
+      const schedule = await createPMSchedule({
         title:form.title.trim(), frequency:form.frequency, next_due:form.next_due,
         description:form.description||null, assignee_id: form.assignee_id || null,
         // The API has always accepted this; the form never sent it, so every
@@ -24,7 +24,7 @@ export function ScheduleModal({ onClose, onSaved, users, assets }) {
         // reach that asset's record or its "overdue maintenance" health signal.
         asset_id: form.asset_id || null,
       })
-      onSaved()
+      onSaved(schedule)
     } catch(e) { setErr(errorText(e)) } finally { setSaving(false) }
   }
 

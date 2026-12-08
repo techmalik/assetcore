@@ -55,15 +55,33 @@ pmSchedulesRouter.post('/pm-schedules', requireCap('pm:create'), async (req, res
   if (await withOrgContext(claimsFromReq(req), (c) => isSiteShutdown(c, parsed.data.site_id, parsed.data.asset_id))) {
     return res.status(422).json(SITE_SHUTDOWN_ERROR)
   }
-  const { columns, placeholders, values } = buildInsert(parsed.data, ALLOWED)
-
   const row = await withOrgContext(claimsFromReq(req), async (c) => {
+    // A schedule for an asset belongs to that asset's site. The form sends
+    // only the asset, so the schedule and every task it generated carried no
+    // site: they fell outside site-scoped views and site-routed notices.
+    const data: Record<string, unknown> = { ...parsed.data }
+    if (data.asset_id && !data.site_id) {
+      const { rows: a } = await c.query('select site_id from public.assets where id = $1', [data.asset_id])
+      data.site_id = a[0]?.site_id ?? null
+    }
+    const { columns, placeholders, values } = buildInsert(data, ALLOWED)
     const { rows } = await c.query(
       `insert into public.pm_schedules (org_id, ${columns}) values (current_org_id(), ${placeholders}) returning id`,
       values
     )
+    // Generate straight away. A schedule whose first task is due this week
+    // used to show nothing until the 06:00 job, or until somebody found the
+    // Generate Tasks button: the screen answered "saved" and the task list
+    // stayed empty. generate_pm_tasks() only acts on schedules due within 7
+    // days with no open task, so this is a no-op for one that starts later.
+    const { rows: gen } = await c.query('select public.generate_pm_tasks(current_org_id()) as count')
     const { rows: full } = await c.query(`${SELECT} where p.id = $1`, [rows[0].id])
     const schedule = full[0]
+    const { rows: task } = await c.query(
+      `select id, due_date::text from public.pm_tasks where schedule_id = $1 order by created_at desc limit 1`, [schedule.id]
+    )
+    schedule.first_task = task[0] ?? null
+    schedule.tasks_generated = gen[0].count
     await auditFromReq(c, req, { action: 'pm_schedule.create', entityType: 'pm_schedule', entityId: schedule.id, after: schedule })
     return schedule
   })

@@ -94,5 +94,17 @@ export const VALID_TRIGGERS = freeze({
   compliance_licence: freeze(['overdue']),
 })
 
+// ── Notifications ────────────────────────────────────────────────────────────
+// Kinds emailed unless the user switches them off: work addressed to one
+// person, and dates being missed. The rest stay in the app unless switched
+// on. Mirrors notification_email_default() in 0032; a test compares the two.
+export const NOTIFICATION_EMAIL_DEFAULT_KINDS = freeze([
+  'wo_assigned', 'pm_assigned', 'inspection_assigned',
+  'pm_due', 'pm_overdue',
+  'inspection_reminder', 'inspection_overdue',
+  'inspection_due', 'maintenance_due',
+  'licence_expiry',
+])
+
 // ── Parts ────────────────────────────────────────────────────────────────────
 export const STOCK_MOVEMENT_KINDS = freeze(['receipt', 'issue', 'adjustment', 'return'])

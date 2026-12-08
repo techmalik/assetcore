@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useNotifications } from '../lib/NotificationsContext'
-import { getPreferences, upsertPreference } from '../lib/db/notifications'
+import { NOTIFICATION_EMAIL_DEFAULT_KINDS } from '@assetcore/domain'
+import { getPreferences, upsertPreference, getEmailStatus, sendTestEmail } from '../lib/db/notifications'
 import { notificationHref, notificationLinkLabel } from '../lib/notificationLink'
 import { useToast } from '../lib/ToastContext'
 import { errorText } from '../lib/errors'
@@ -16,6 +17,8 @@ const KIND_META = {
   pm_overdue:    { label:'Maintenance', dot:'var(--sr)', bg:'var(--srb)', c:'var(--srt)' },
   inspection_assigned:{ label:'Inspection', dot:'var(--sl)', bg:'var(--slb)', c:'var(--slt)' },
   inspection_due:{ label:'Inspection',  dot:'var(--sa)', bg:'var(--sab)', c:'var(--sat)' },
+  inspection_reminder:{ label:'Inspection', dot:'var(--sa)', bg:'var(--sab)', c:'var(--sat)' },
+  inspection_overdue:{ label:'Inspection', dot:'var(--sr)', bg:'var(--srb)', c:'var(--srt)' },
   maintenance_due:{ label:'Maintenance', dot:'var(--sr)', bg:'var(--srb)', c:'var(--srt)' },
   work_completed:{ label:'Completed',   dot:'var(--sg)', bg:'var(--sgb)', c:'var(--sgt)' },
   report_uploaded:{ label:'Report',     dot:'var(--sl)', bg:'var(--slb)', c:'var(--slt)' },
@@ -61,6 +64,8 @@ const PREF_KINDS = [
   { key:'wo_assigned',    label:'Work order assignments', desc:'When a WO is assigned to you' },
   { key:'pm_assigned',    label:'PM task assignments',    desc:'When a maintenance task is assigned to you' },
   { key:'inspection_assigned', label:'Inspection assignments', desc:'When an inspection is assigned to you' },
+  { key:'inspection_reminder', label:'Inspection due reminders', desc:'Your upcoming inspections (7-day warning)' },
+  { key:'inspection_overdue', label:'Inspection overdue alerts', desc:'Inspections that missed their scheduled date' },
   { key:'inspection_due', label:'Inspection alerts',      desc:'Asset health fell to the inspection threshold' },
   { key:'maintenance_due',label:'Maintenance alerts',     desc:'Asset health critical — maintenance required' },
   { key:'work_completed', label:'Work completed',         desc:'A work order, task, or inspection you assigned is done' },
@@ -73,35 +78,47 @@ const PREF_KINDS = [
   // that does nothing. (pm_due kept — 0016 gives it a real producer.)
 ]
 
+// With no saved choice, email follows the server's default for the kind
+// (notification_email_default, 0032), so the switch shows what will happen.
+const emailDefault = (kind) => NOTIFICATION_EMAIL_DEFAULT_KINDS.includes(kind)
+
 export default function Notifications() {
   const nav = useNavigate()
   const toast = useToast()
   const { notifications, unreadCount, markRead, markUnread, markAllRead } = useNotifications()
-  const [selected, setSelected] = useState(null)
+  // Only the pick is kept in state. The row itself is read from the list each
+  // render, so "Read" and the button beside it follow what was just clicked;
+  // a copy held here kept saying Unread after "Mark as read".
+  const [picked, setSelected] = useState(null)
+  const selected = picked ? (notifications.find(n => n.id === picked.id) || picked) : null
   const [panel, setPanel] = useState('detail')
   const [prefs, setPrefs] = useState([])
   const [prefsLoading, setPrefsLoading] = useState(false)
+  // null until asked; { configured } once the server has answered.
+  const [emailStatus, setEmailStatus] = useState(null)
+  const [testing, setTesting] = useState(false)
   // Mobile only: which pane is showing (both panes render side-by-side on desktop regardless)
   const [mobileView, setMobileView] = useState('list')
 
   const groups = groupByDate(notifications)
 
   useEffect(() => {
-    if (notifications.length && !selected) setSelected(notifications[0])
-  }, [notifications])
+    if (notifications.length && !picked) setSelected(notifications[0])
+  }, [notifications, picked])
 
   useEffect(() => {
     if (panel !== 'prefs') return
     setPrefsLoading(true)
+    getEmailStatus().then(setEmailStatus).catch(() => setEmailStatus(null))
     getPreferences().then(rows => {
       // Merge DB rows with defaults
       setPrefs(PREF_KINDS.map(k => {
         const row = rows.find(r => r.kind === k.key)
-        return { ...k, in_app: row ? row.in_app : true, email: row ? row.email : false }
+        return { ...k, in_app: row ? row.in_app : true, email: row ? row.email : emailDefault(k.key) }
       }))
       setPrefsLoading(false)
     }).catch(() => {
-      setPrefs(PREF_KINDS.map(k => ({ ...k, in_app: true, email: false })))
+      setPrefs(PREF_KINDS.map(k => ({ ...k, in_app: true, email: emailDefault(k.key) })))
       setPrefsLoading(false)
     })
   }, [panel])
@@ -129,6 +146,15 @@ export default function Notifications() {
       setPrefs(before)
       toast.error(errorText(e, 'Could not save that preference.'))
     }
+  }
+
+  const testEmail = async () => {
+    setTesting(true)
+    try {
+      const r = await sendTestEmail()
+      toast.success(`Test email sent to ${r.sent_to}. Check your inbox, and the spam folder if it is not there.`)
+    } catch (e) { toast.error(errorText(e, 'The test email could not be sent.')) }
+    finally { setTesting(false) }
   }
 
   const meta = selected ? kindMeta(selected.kind) : DEFAULT_META
@@ -259,7 +285,19 @@ export default function Notifications() {
               </button>
               <div style={{maxWidth:560}}>
                 <h2 style={{fontFamily:'var(--ff-d)',fontSize:22,fontWeight:700,color:'var(--n950)',letterSpacing:'-.3px',marginBottom:4}}>Notification Preferences</h2>
-                <p style={{fontSize:13,color:'var(--n500)',marginBottom:20}}>Choose which events generate notifications for your account.</p>
+                <p style={{fontSize:13,color:'var(--n500)',marginBottom:16}}>Choose which events reach you in the app, by email, or both. Emails go to the address you sign in with.</p>
+
+                {emailStatus && !emailStatus.configured && (
+                  <div role="status" style={{background:'var(--sab)',border:'1px solid var(--sabr)',borderRadius:6,padding:'10px 14px',fontSize:12.5,color:'var(--sat)',lineHeight:1.55,marginBottom:16}}>
+                    <strong>Email is not set up on this server yet.</strong> In-app notifications work as normal. Emails will start once an administrator connects a mail server; your choices below are kept.
+                  </div>
+                )}
+                {emailStatus?.configured && (
+                  <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:16}}>
+                    <button type="button" onClick={testEmail} disabled={testing} className="btn btn-secondary" style={{height:32,padding:'0 12px',fontSize:12.5}}>{testing ? 'Sending…' : 'Send me a test email'}</button>
+                    <span style={{fontSize:12,color:'var(--n500)'}}>Checks that emails from this system reach your inbox.</span>
+                  </div>
+                )}
 
                 {prefsLoading ? (
                   <div style={{color:'var(--n400)',fontSize:13}}>Loading…</div>

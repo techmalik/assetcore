@@ -86,3 +86,10 @@ export async function notifyWorkOrderClosed(c: pg.PoolClient, input: {
     dedupePrefix: `work_completed:work_order:${input.woId}`,
   })
 }
+
+// 2027-01-08 becomes 08 Jan 2027, the way every notice writes a date.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export function longDate(iso: unknown): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ''))
+  return m ? `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : String(iso ?? '')
+}

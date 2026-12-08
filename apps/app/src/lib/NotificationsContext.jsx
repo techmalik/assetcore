@@ -43,8 +43,10 @@ export function NotificationsProvider({ children }) {
   const markRead = useCallback(async (id) => {
     try {
       await doMarkRead(id)
+      // The count is asked for again, not adjusted by one: pressing "Mark as
+      // read" on a row already read used to take one off the bell each time.
       setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n))
-      setUnreadCount(prev => Math.max(0, prev - 1))
+      setUnreadCount(await countUnread())
     } catch (e) { toast.error(errorText(e, 'Could not mark that as read.')) }
   }, [toast])
 
@@ -52,7 +54,7 @@ export function NotificationsProvider({ children }) {
     try {
       await doMarkUnread(id)
       setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: false } : n))
-      setUnreadCount(prev => prev + 1)
+      setUnreadCount(await countUnread())
     } catch (e) { toast.error(errorText(e, 'Could not mark that as unread.')) }
   }, [toast])
 

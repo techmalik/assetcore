@@ -7,7 +7,7 @@ import { auditFromReq } from '../audit.js'
 import { refreshAssetHealth } from '../healthService.js'
 import { buildSet } from '../sqlUtil.js'
 import { uploadRoute, DOCUMENT_MIME_TYPES } from '../files.js'
-import { notifyUsers, notifyRoleHolders } from '../notify.js'
+import { longDate, notifyUsers, notifyRoleHolders } from '../notify.js'
 import { listQuery } from '../http/query.js'
 import { parseOr400 } from '../http/validate.js'
 import { isoDate } from '../http/zod.js'
@@ -117,7 +117,7 @@ pmTasksRouter.patch('/pm-tasks/:id', requireCap('pm:update'), async (req, res) =
       await notifyUsers(c, {
         orgId: task.org_id, userIds: [patch.assignee_id], actorId: req.claims!.sub,
         kind: 'pm_assigned', title: `PM task assigned to you: ${task.title}`,
-        body: `Due ${task.due_date}.${assignerName ? ` Assigned by ${assignerName}.` : ''}`,
+        body: `Due ${longDate(task.due_date)}.${assignerName ? ` Assigned by ${assignerName}.` : ''}`,
         entityType: 'pm_task', entityId: task.id,
       })
     }

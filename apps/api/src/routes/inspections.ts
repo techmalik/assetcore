@@ -6,14 +6,15 @@ import { requireCap } from '../middleware/rbac.js'
 import { auditFromReq } from '../audit.js'
 import { buildSet, buildInsert } from '../sqlUtil.js'
 import { uploadRoute, DOCUMENT_MIME_TYPES } from '../files.js'
-import { notifyUsers, notifyRoleHolders } from '../notify.js'
+import { longDate, notifyUsers, notifyRoleHolders } from '../notify.js'
 import { refreshAssetHealth } from '../healthService.js'
 import { isSiteShutdown, SITE_SHUTDOWN_ERROR } from '../siteShutdown.js'
 import { listQuery } from '../http/query.js'
 import { parseOr400 } from '../http/validate.js'
-import { INSPECTION_KINDS, INSPECTION_STATUSES, CHECKLIST_RESULTS } from '@assetcore/domain'
+import { INSPECTION_KINDS, INSPECTION_STATUSES, CHECKLIST_RESULTS, PM_FREQUENCIES } from '@assetcore/domain'
 
 export const inspectionsRouter = Router()
+
 
 
 const ALLOWED = [
@@ -22,6 +23,8 @@ const ALLOWED = [
   // 0023 — the checklist behind the results, and the outcome the condition
   // score reads.
   'template_id', 'condition_rating',
+  // 0032 — completing a repeating inspection schedules the next one.
+  'repeat_frequency',
 ]
 
 
@@ -62,6 +65,7 @@ const inspectionInput = z.object({
   report_url: z.string().nullable().optional(),
   template_id: z.string().uuid().nullable().optional(),
   condition_rating: z.number().int().min(1).max(5).nullable().optional(),
+  repeat_frequency: z.enum(PM_FREQUENCIES).nullable().optional(),
 })
 
 const inspectionListInput = listQuery({
@@ -136,7 +140,7 @@ inspectionsRouter.post('/inspections', requireCap('inspection:create'), async (r
       await notifyUsers(c, {
         orgId: inspection.org_id, userIds: [inspection.inspector_id], actorId: req.claims!.sub,
         kind: 'inspection_assigned', title: `Inspection assigned to you: ${inspection.title}`,
-        body: `Scheduled ${inspection.scheduled_date}.${assignerName ? ` Assigned by ${assignerName}.` : ''}`,
+        body: `Scheduled ${longDate(inspection.scheduled_date)}.${assignerName ? ` Assigned by ${assignerName}.` : ''}`,
         entityType: 'inspection', entityId: inspection.id,
       })
     }
@@ -204,7 +208,7 @@ inspectionsRouter.patch('/inspections/:id', requireCap('inspection:update'), asy
       await notifyUsers(c, {
         orgId: inspection.org_id, userIds: [parsed.data.inspector_id], actorId: req.claims!.sub,
         kind: 'inspection_assigned', title: `Inspection assigned to you: ${inspection.title}`,
-        body: `Scheduled ${inspection.scheduled_date}.${assignerName ? ` Assigned by ${assignerName}.` : ''}`,
+        body: `Scheduled ${longDate(inspection.scheduled_date)}.${assignerName ? ` Assigned by ${assignerName}.` : ''}`,
         entityType: 'inspection', entityId: inspection.id,
       })
     }
@@ -221,6 +225,56 @@ inspectionsRouter.patch('/inspections/:id', requireCap('inspection:update'), asy
         dedupePrefix: `work_completed:inspection:${inspection.id}`,
       })
     }
+    // A repeating inspection schedules its own successor the moment it is
+    // completed (0032): same subject, same inspector, a fresh copy of the
+    // checklist. Counted from the date it was due, so a quarterly inspection
+    // stays on its quarter; if it was done so late that date has passed, from
+    // the day it was done.
+    let next: { id: string; scheduled_date: string } | null = null
+    if (justCompleted && inspection.repeat_frequency) {
+      const { rows: created } = await c.query(
+        `insert into public.inspections
+           (org_id, asset_id, site_id, title, kind, status, inspector_id, scheduled_date, template_id,
+            checklist_results, repeat_frequency, repeated_from, assigned_by, assigned_at)
+         select i.org_id, i.asset_id, i.site_id, i.title, i.kind, 'scheduled', i.inspector_id,
+                case when (i.scheduled_date + public.frequency_interval(i.repeat_frequency))::date > coalesce(i.completed_date, current_date)
+                     then (i.scheduled_date + public.frequency_interval(i.repeat_frequency))::date
+                     else (coalesce(i.completed_date, current_date) + public.frequency_interval(i.repeat_frequency))::date end,
+                i.template_id,
+                case when i.checklist_results is null then null else (
+                  select coalesce(jsonb_agg(jsonb_build_object('item', e->>'item', 'result', 'pending', 'notes', null)), '[]'::jsonb)
+                  from jsonb_array_elements(i.checklist_results) e) end,
+                i.repeat_frequency, i.id,
+                case when i.inspector_id is null then null else i.assigned_by end,
+                case when i.inspector_id is null then null else now() end
+         from public.inspections i
+         where i.id = $1
+           -- A site shut down since: the series pauses rather than sending
+           -- somebody to a closed site. Raise the next one by hand on reopen.
+           and not public.is_work_suspended(i.site_id, i.asset_id)
+         on conflict (repeated_from) where repeated_from is not null do nothing
+         returning id, scheduled_date::text`,
+        [inspection.id]
+      )
+      next = created[0] ?? null
+      if (next) {
+        await auditFromReq(c, req, {
+          action: 'inspection.create', entityType: 'inspection', entityId: next.id,
+          after: { title: inspection.title, scheduled_date: next.scheduled_date, repeated_from: inspection.id, repeat_frequency: inspection.repeat_frequency },
+        })
+        if (inspection.inspector_id) {
+          // actorId null: the system scheduled it, so the inspector is told
+          // even when they are the one who just completed the last.
+          await notifyUsers(c, {
+            orgId: inspection.org_id, userIds: [inspection.inspector_id], actorId: null,
+            kind: 'inspection_assigned', title: `Next inspection scheduled: ${inspection.title}`,
+            body: `Scheduled ${longDate(next.scheduled_date)}. It repeats, so this one was raised when the last was completed.`,
+            entityType: 'inspection', entityId: next.id,
+          })
+        }
+      }
+    }
+    inspection.next_inspection = next
     // A fresh condition rating is a quarter of the asset's score, so it moves
     // straight away rather than waiting for the 01:00 pass.
     await refreshAssetHealth(c, inspection.asset_id, req.claims!.sub)

@@ -21,6 +21,7 @@ export declare const INSPECTION_STATUSES: readonly ['scheduled', 'due', 'in_prog
 export declare const INTEGRITY_STATUSES: readonly ['critical', 'at_risk', 'watch', 'sound', 'unassessed']
 export declare const LICENCE_KINDS: readonly ['licence', 'permit', 'certificate', 'iso_certificate']
 export declare const LIFECYCLE_STATUSES: readonly ['planned', 'in_service', 'standby', 'under_maintenance', 'in_storage', 'disposed']
+export declare const NOTIFICATION_EMAIL_DEFAULT_KINDS: readonly ['wo_assigned', 'pm_assigned', 'inspection_assigned', 'pm_due', 'pm_overdue', 'inspection_reminder', 'inspection_overdue', 'inspection_due', 'maintenance_due', 'licence_expiry']
 export declare const PM_FREQUENCIES: readonly ['daily', 'weekly', 'monthly', 'quarterly', 'semi_annual', 'annual']
 export declare const PM_TASK_STATUSES: readonly ['pending', 'in_progress', 'completed', 'overdue', 'skipped']
 export declare const PRIORITIES: readonly ['low', 'medium', 'high', 'critical']

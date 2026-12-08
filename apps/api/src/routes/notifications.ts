@@ -4,6 +4,8 @@ import { withOrgContext } from '../db.js'
 import { claimsFromReq } from '../claims.js'
 import { listQuery } from '../http/query.js'
 import { parseOr400 } from '../http/validate.js'
+import { mailConfigured, sendMail } from '../auth/mailer.js'
+import { config } from '../config.js'
 
 export const notificationsRouter = Router()
 
@@ -14,7 +16,7 @@ notificationsRouter.get('/notifications', async (req, res) => {
   if (!q) return
   const rows = await withOrgContext(claimsFromReq(req), (c) =>
     c.query(
-      'select * from public.notifications where user_id = current_user_id() order by created_at desc limit $1 offset $2',
+      'select * from public.notifications where user_id = current_user_id() and in_app order by created_at desc limit $1 offset $2',
       [q.limit, q.offset]
     ).then((r) => r.rows)
   )
@@ -23,7 +25,7 @@ notificationsRouter.get('/notifications', async (req, res) => {
 
 notificationsRouter.get('/notifications/unread-count', async (req, res) => {
   const count = await withOrgContext(claimsFromReq(req), (c) =>
-    c.query("select count(*)::int as count from public.notifications where user_id = current_user_id() and read = false")
+    c.query("select count(*)::int as count from public.notifications where user_id = current_user_id() and in_app and read = false")
       .then((r) => r.rows[0].count)
   )
   res.json({ count })
@@ -78,4 +80,35 @@ notificationsRouter.put('/notification-preferences', async (req, res) => {
     )
   )
   res.status(204).end()
+})
+
+// Whether this instance can send email at all. The Preferences screen shows
+// it next to the Email switches, which otherwise promise something a server
+// with no relay cannot do.
+notificationsRouter.get('/notifications/email-status', (_req, res) => {
+  res.json({ configured: mailConfigured })
+})
+
+// "Send me a test email": to the caller's own address and nobody else's, so
+// it needs no capability and cannot be used to mail a third party.
+notificationsRouter.post('/notifications/email-test', async (req, res) => {
+  if (!mailConfigured) return res.status(409).json({ error: 'email_not_configured' })
+  const user = await withOrgContext(claimsFromReq(req), (c) =>
+    c.query('select email, full_name from public.users where id = current_user_id()').then((r) => r.rows[0])
+  )
+  if (!user) return res.status(404).json({ error: 'not_found' })
+  const origin = config.APP_ORIGIN.replace(/\/+$/, '')
+  const { delivered } = await sendMail({
+    to: user.email,
+    subject: 'AssetCore test email',
+    text: [
+      user.full_name ? `Hello ${user.full_name},` : 'Hello,',
+      '',
+      'This is a test email from AssetCore. If you are reading it, email alerts can reach you at this address.',
+      '',
+      `Choose which alerts are emailed to you under Notifications, then Preferences: ${origin}/notifications`,
+    ].join('\n'),
+  })
+  if (!delivered) return res.status(502).json({ error: 'email_not_delivered' })
+  res.json({ sent_to: user.email })
 })

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import AssignModal, { assignmentSummary } from '../components/AssignModal.jsx'
 import InspectionsPanel from '../components/InspectionsPanel.jsx'
@@ -9,6 +9,7 @@ import { listOrgUsers } from '../lib/db/orgMembers'
 import { listAssets } from '../lib/db/assets'
 import { useAuth, useCan } from '../lib/AuthContext'
 import { useToast } from '../lib/ToastContext'
+import { fmtDate } from '../lib/dates'
 import { useLocationFilter } from '../lib/LocationFilterContext'
 import { errorText } from '../lib/errors'
 import { todayISO, addDaysISO } from '../lib/dates'
@@ -45,6 +46,18 @@ export default function Maintenance() {
   const urlTab = searchParams.get('tab')
   const deepLinkId = searchParams.get('id')
   const [tab, setTab] = useState(['pm','inspections','compliance'].includes(urlTab) ? urlTab : 'pm')
+  // A "maintenance task assigned" notice links here with ?id=. The row is
+  // tinted by TasksTable; this brings it into view once the list has loaded.
+  useEffect(() => {
+    if (tab !== 'pm' || !deepLinkId) return
+    let tries = 0
+    const t = setInterval(() => {
+      const row = document.getElementById(`pm-task-${deepLinkId}`)
+      if (row) row.scrollIntoView({ block: 'center' })
+      if (row || ++tries > 10) clearInterval(t)
+    }, 300)
+    return () => clearInterval(t)
+  }, [tab, deepLinkId])
   // Counts reported by the embedded panels — replaces a hardcoded '7' badge.
   const [inspectionCounts, setInspectionCounts] = useState(null)
   const [complianceCounts, setComplianceCounts] = useState(null)
@@ -210,7 +223,7 @@ export default function Maintenance() {
                       <SchedulesView schedules={schedules} canManage={canCreate} onArchive={handleArchiveSchedule} />
                     )
                   ) : (
-                    <TasksTable tasks={visibleTasks} onComplete={setCompleting} onAssign={canAssign ? setAssigning : null}
+                    <TasksTable tasks={visibleTasks} focusId={tab === 'pm' ? deepLinkId : null} onComplete={canAssign ? setCompleting : null} onAssign={canAssign ? setAssigning : null}
                       onReport={canSendReport ? setReporting : null} />
                   )}
                 </div>
@@ -239,7 +252,14 @@ export default function Maintenance() {
         </div>
       
 
-      {showModal && <ScheduleModal users={users} assets={assets} onClose={() => setShowModal(false)} onSaved={() => { setShowModal(false); load() }}/>}
+      {showModal && <ScheduleModal users={users} assets={assets} onClose={() => setShowModal(false)} onSaved={(schedule) => {
+        setShowModal(false)
+        // The server generates the first task on the spot when it falls due
+        // within a week, so say which happened rather than a bare "saved".
+        if (schedule?.first_task) toast.success(`Schedule saved. Its first task is on the list, due ${fmtDate(schedule.first_task.due_date)}.`)
+        else if (schedule) toast.success(`Schedule saved. Its first task will appear a week before ${fmtDate(schedule.next_due)}.`)
+        load()
+      }}/>}
       {completing && <CompleteTaskModal task={completing} onClose={() => setCompleting(null)} onDone={onTaskCompleted}/>}
       {reporting && <ReportModal task={reporting} onClose={() => setReporting(null)} />}
       {assigning && (
