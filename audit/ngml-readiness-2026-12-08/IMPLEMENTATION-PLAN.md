@@ -9,6 +9,9 @@ This is a focused plan, not a full seven-wave audit plan. Its wave order is by w
 - Wave 3: remaining MEDIUM UI findings.
 - Wave 4: honesty items (pages that promise what does not exist) and the LOW copy batch.
 
+
+> Status at 2026-12-08, end of round 2: TASK-1.2 to TASK-1.11 are done on `uat/ngml-readiness` (decision Q1 answered yes by the owner). TASK-1.1 and waves 2 to 4 are open. The status table below predates this note.
+
 ## How to execute this plan
 
 1. Work wave by wave, in order, one session at a time. Never run two sessions on this plan at once.

@@ -5,6 +5,44 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **The import tells you what to fix.** Rows that were held back are grouped
+  by what to do about them (repeated asset tag, date not understood, site not
+  set up, and so on) with their row numbers, and can be downloaded as a file
+  to correct and upload again. Uploading again never doubles an asset.
+- **A green tick in the middle of the screen** confirms an upload, a
+  submission or something being created. Routine edits keep the corner note.
+- **Assets without maintenance dates are marked.** The asset list counts them,
+  can show only them, and each carries a "Dates missing" badge and an "Add
+  dates" button, so an import without dates can be completed afterwards.
+- **Whoever a task or inspection is assigned to can complete it**, including
+  an Officer. Reassigning and rescheduling still need the wider permission.
+- **Every alert is emailed** unless the person switches that kind off,
+  including work order status changes and comments. Migration 0034.
+- **An Admin can edit organisation details and currency** (was the System
+  Admin only).
+- **The audit log records sign-ins.** Signed in, failed sign-in, signed out,
+  password changed or reset, and invitation accepted are entries. Every entry
+  stores the IP address and browser; clicking one shows who, when, what
+  changed, the address, browser, operating system and device. Migration 0035.
+- **Adding a user sends real instructions.** The invitation email names the
+  organisation and the role and lists the steps; someone who already has an
+  account is told they were added.
+- **Maintenance schedules can be seen and edited.** Maintenance has a Tasks /
+  Schedules switch; a schedule can be edited, paused and resumed. They used to
+  vanish from view once their first task existed.
+- **Inspection checklists are managed in the app** under Inspections,
+  Checklists: create, edit, deactivate, delete. A deleted checklist's name can
+  be used again (migration 0036).
+- **Every notification has a tag, a preference and a way to open its record**,
+  including approvals, escalations and low stock; a defect notice opens the
+  defect.
+- **"Forgot password" says so when the server cannot send email**, instead of
+  claiming a link was sent.
+- **A forced password change is enforced by the server.** Until the new
+  password is set, the account can do nothing else.
+- **The two NGML evaluation accounts are disabled** (migration 0034), unless
+  they are an organisation's only System Admins.
+
 - **Import an asset register straight from Excel.** The Assets page takes an
   .xlsx or .csv as the client keeps it: their own column names (`asset_tag`,
   `category_code`, `plant_code`), dates as 01/10/2008 or 1 Oct 2008, "Not

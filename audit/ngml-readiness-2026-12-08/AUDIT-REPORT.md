@@ -33,6 +33,24 @@ Conditions, in order:
 
 Counts: 1 critical (mitigated, see S-01); 12 high, of which 10 are fixed and 2 are open (NEW-01 is decision Q1, S-02 is a check on the host); the medium and low items are listed below, fixed where a tester would meet them and planned otherwise. Tests: 361 API and 97 app tests pass, 21 of them new in this round; lint, typecheck, dead-code and both builds pass.
 
+## Round 2: the owner's replies (same day)
+
+The owner answered the decisions and added requests; all are on the branch. The full list with commits is in `REQUESTS.md` rows 9 to 18.
+
+- Q1 accepted: whoever a task or inspection is assigned to can complete it (`cab91a3`).
+- Q3 changed: every kind of alert is emailed by default, including status changes and comments (`fcec718`).
+- Q5 changed: an Admin can edit organisation details and currency; a Manager cannot (`fcec718`, checked 200 and 403).
+- Q6 changed: the two evaluation accounts are disabled, not just forced to a new password, unless they are an organisation's only System Admins (`fcec718`).
+- New: the import says what to fix and offers the rows as a file; a centre-screen tick confirms creations and uploads; assets without maintenance dates are marked and filterable (`fb9cbb9`).
+- New: the audit log records sign-ins, failed sign-ins, sign-outs and password events, with IP address and browser on every entry and a details view (`dae25b2`).
+- The invitation email now carries step-by-step instructions (`fcec718`).
+
+Sweep for anything else missing: wave 1 of the plan is now done as well (TASK-1.2 to 1.11). Maintenance schedules can be viewed, edited and paused; inspection checklists are managed in the app; every notification has a tag, a preference and an Open link; "Forgot password" says when email is not set up; a forced password change is enforced by the server. Tests: 421 API and 107 app, all passing. Still open: waves 2 to 4 of the plan (hardening and polish, none blocking testing) and TASK-1.1 (the browser journey test).
+
+Condition 3 becomes: after deploy, confirm you can sign in as the System Admin named in `deploy/instance.config.json` on the host. If the two evaluation accounts were the only System Admins there, the migration leaves them enabled (with a forced password change) so the organisation is never left without one; add yours first, then disable them under Admin, Users & Roles.
+
+Tester note 3 no longer applies: work can be assigned to an Officer.
+
 ## What NGML will do, and what happens now
 
 | They will | Before | Now | Checked |
@@ -57,7 +75,7 @@ Counts: 1 critical (mitigated, see S-01); 12 high, of which 10 are fixed and 2 a
 | UI-03 | HIGH | Bell count drifts and the Read label goes stale | `apps/app/src/lib/NotificationsContext.jsx` | source-confirmed | Fixed `7f090fc` |
 | UI-05, UI-06 | HIGH | "Complete" and "Mark done" shown to roles the server refuses | `InspectionsPanel.jsx`, `maintenance/TasksTable.jsx` | reproduced as officer | Fixed `7f090fc` |
 | UI-07 | HIGH | Links from the map, the scanner and analytics do not open the asset | `Scan.jsx`, `AssetMapPage.jsx`, `Analytics.jsx` | source-confirmed | Fixed `82ac380` |
-| NEW-01 | HIGH | A task or inspection can be assigned to an Officer, who then cannot complete it | `packages/rbac/index.js` `officer`; seen in the browser as officer | reproduced | Open: decision Q1 |
+| NEW-01 | HIGH | A task or inspection can be assigned to an Officer, who then cannot complete it | `packages/rbac/index.js` `officer`; seen in the browser as officer | reproduced | Fixed `cab91a3` |
 | S-02 | HIGH | Development seed accounts with a known password may exist on the host | `scripts/seed-dev.mjs:12-48` | risk | Open: owner check on the host |
 | MST-01 | MEDIUM | First maintenance task waits for the 06:00 job | `apps/api/src/routes/pmSchedules.ts` | reproduced | Fixed `7f090fc` |
 | REF-01 | MEDIUM | Duplicate category and site names accepted | `routes/categories.ts`, `routes/sites.ts` | reproduced | Fixed `7561275` |
