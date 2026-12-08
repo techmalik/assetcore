@@ -67,7 +67,7 @@ function RuleModal({ rule, onClose, onSaved }) {
       }
       if (rule) await updateEscalationRule(rule.id, payload)
       else await createEscalationRule(payload)
-      toast.success(rule ? 'Rule updated.' : 'Rule created.')
+      if (rule) toast.success('Rule updated.'); else toast.done('Rule created')
       onSaved()
     } catch (ex) {
       setErr(errorText(ex, 'Could not save the rule.', { invalid_trigger_for_entity: 'That trigger does not apply to this kind of record.' }))

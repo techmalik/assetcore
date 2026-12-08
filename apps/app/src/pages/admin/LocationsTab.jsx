@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { showDone } from '../../lib/ToastContext'
 import { listLocations, createLocation, updateLocation, softDeleteLocation } from '../../lib/db/locations.js'
 import { useToast } from '../../lib/ToastContext'
 import { errorText } from '../../lib/errors'
@@ -55,7 +56,7 @@ export default function LocationsTab() {
           record={modal === 'new' ? null : modal}
           name={{ label: 'Location Name', placeholder: 'e.g. Lagos' }}
           code={{ label: 'Short Code', placeholder: 'e.g. LG' }}
-          save={(form) => (modal === 'new' ? createLocation(form) : updateLocation(modal.id, form))}
+          save={async (form) => { if (modal !== 'new') return updateLocation(modal.id, form); const made = await createLocation(form); showDone('Location created', 'You can now add sites under it.'); return made }}
           onClose={() => setModal(null)}
           onSaved={() => { setModal(null); load() }}
         />

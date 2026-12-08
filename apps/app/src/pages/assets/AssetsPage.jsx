@@ -46,6 +46,10 @@ export default function Assets() {
   // server-side today and the asset list is small enough per-org that this is fine.
   const [healthFilter, setHealthFilter] = useState(searchParams.get('health') || '')
   const [archivedView, setArchivedView] = useState(false)
+  // An imported asset may arrive without maintenance dates. It is in the
+  // register but its servicing is not tracked until someone fills them in;
+  // this narrows the list to those so they can be worked through.
+  const [needsDates, setNeedsDates] = useState(searchParams.get('needs') === 'dates')
   // On-page search/Type/Location filters compose with the server-side status
   // filter above — all client-side over the already-loaded list, since a
   // single org's asset count is bounded and this avoids new API round trips.
@@ -118,7 +122,10 @@ export default function Assets() {
   const linkBtn = { padding: '3px 8px', border: '1px solid var(--n200)', borderRadius: 3, background: 'var(--n0)', fontSize: 11, color: 'var(--n600)', cursor: 'pointer' }
   // Only render the legacy status pills while rows still carry those values.
   const hasLegacyStatus = assets.some((a) => LEGACY_STATUS_KEYS.includes(a.status))
+  const missingDates = (a) => !a.last_maintenance_at || !a.next_maintenance_at
+  const missingDatesCount = archivedView ? 0 : assets.filter(missingDates).length
   const visibleAssets = assets.filter((a) => {
+    if (needsDates && !archivedView && !missingDates(a)) return false
     if (healthFilter && healthBand(a.health_score) !== healthFilter) return false
     if (typeFilter && a.category_id !== typeFilter) return false
     if (!globalLocationId && locationFilter && a.location?.id !== locationFilter) return false
@@ -227,6 +234,19 @@ export default function Assets() {
             )}
           </div>
 
+          {(missingDatesCount > 0 || needsDates) && !archivedView && (
+            <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 16px', background: 'var(--sab, #fef3c7)', borderBottom: '1px solid var(--sabr, #fcd34d)', fontSize: 12, color: 'var(--n800)' }}>
+              <span style={{ flex: 1, minWidth: 220 }}>
+                {missingDatesCount > 0
+                  ? <><strong>{missingDatesCount} asset{missingDatesCount === 1 ? ' has' : 's have'} no maintenance dates.</strong> {missingDatesCount === 1 ? 'Its' : 'Their'} servicing is not tracked until the last and next maintenance dates are filled in{canEdit ? ': open an asset and choose Edit Asset.' : '. Ask a supervisor or manager to add them.'}</>
+                  : 'Every asset now has its maintenance dates.'}
+              </span>
+              <button type="button" onClick={() => setNeedsDates((v) => !v)} className="btn btn-secondary" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>
+                {needsDates ? 'Show all assets' : 'Show only these'}
+              </button>
+            </div>
+          )}
+
           <div style={{ flex: 1, overflow: 'hidden', display: 'flex' }}>
             <div className="table-scroll" style={{ flex: 1, overflowY: 'auto' }}>
               {loading || error ? (
@@ -288,7 +308,7 @@ export default function Assets() {
                           <td style={{ padding: '11px 14px', fontSize: 12, color: 'var(--n700)', whiteSpace: 'nowrap' }}>{a.site?.name || '—'}</td>
                           <td style={{ padding: '11px 14px' }}><AssetStatusBadge status={a.status} /></td>
                           <td style={{ padding: '11px 14px' }}><HealthBar score={a.health_score ?? 0} /></td>
-                          <td style={{ padding: '11px 14px', fontSize: 12, whiteSpace: 'nowrap', color: nextMaintColor(a.next_maintenance_at) }}>{fmtDate(a.next_maintenance_at)}</td>
+                          <td style={{ padding: '11px 14px', fontSize: 12, whiteSpace: 'nowrap', color: nextMaintColor(a.next_maintenance_at) }}>{missingDates(a) && !archivedView ? <span style={{ fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 10, background: 'var(--sab, #fef3c7)', color: 'var(--sat, #92400e)', border: '1px solid var(--sabr, #fcd34d)', whiteSpace: 'nowrap' }} title="No maintenance dates yet. Edit the asset to add them.">Dates missing</span> : fmtDate(a.next_maintenance_at)}</td>
                           <td style={{ padding: '11px 14px', fontSize: 12, color: 'var(--n700)', whiteSpace: 'nowrap' }}>{a.operator?.full_name || '—'}</td>
                           <td style={{ padding: '11px 14px' }} onClick={(e) => e.stopPropagation()}>
                             {archivedView ? (
@@ -323,7 +343,7 @@ export default function Assets() {
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                           <HealthBar score={a.health_score ?? 0} />
-                          <span style={{ fontSize: 11, whiteSpace: 'nowrap', color: nextMaintColor(a.next_maintenance_at) }}>{fmtDate(a.next_maintenance_at)}</span>
+                          <span style={{ fontSize: 11, whiteSpace: 'nowrap', color: nextMaintColor(a.next_maintenance_at) }}>{missingDates(a) && !archivedView ? <span style={{ fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 10, background: 'var(--sab, #fef3c7)', color: 'var(--sat, #92400e)', border: '1px solid var(--sabr, #fcd34d)', whiteSpace: 'nowrap' }} title="No maintenance dates yet. Edit the asset to add them.">Dates missing</span> : fmtDate(a.next_maintenance_at)}</span>
                         </div>
                       </div>
                     ))}

@@ -141,7 +141,7 @@ export function AssetModal({ asset, sites, locations, categories, operators, all
           return
         }
       }
-      toast.success(editing ? 'Asset updated.' : 'Asset created.')
+      if (editing) toast.success('Asset updated.'); else toast.done('Asset created', 'It is now in the register.')
       onSave()
     } catch (ex) { setErr(errorText(ex, 'Save failed.')); setSaving(false) }
   }

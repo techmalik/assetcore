@@ -84,9 +84,9 @@ export function WorkOrderForm({ wo, asset, sites = [], assets = [], users = [], 
           status: approverId ? 'draft' : assigneeId ? 'assigned' : 'new',
           ...(approverId ? { approver_id: approverId, approval_notes: approvalNotes.trim() || null } : {}),
         })
-        toast.success(approverId
-          ? `Work order ${created.ref} created as a draft and sent to ${created.approval?.assignee?.full_name || 'your approver'} for approval.`
-          : `Work order ${created.ref} created.`)
+        toast.done(approverId ? 'Submitted for approval' : 'Work order created', approverId
+          ? `${created.ref} is a draft with ${created.approval?.assignee?.full_name || 'your approver'}.`
+          : `${created.ref} is on the list.`)
       }
       onSaved()
     } catch (ex) {

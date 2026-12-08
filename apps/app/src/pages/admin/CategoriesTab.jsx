@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { showDone } from '../../lib/ToastContext'
 import { listCategories, createCategory, updateCategory, deleteCategory } from '../../lib/db/categories.js'
 import { useToast } from '../../lib/ToastContext'
 import { errorText } from '../../lib/errors'
@@ -51,7 +52,7 @@ export default function CategoriesTab() {
           record={modal === 'new' ? null : modal}
           name={{ label: 'Category Name', placeholder: 'e.g. Metering Station' }}
           code={{ label: 'Short Code', placeholder: 'e.g. MTR', required: true }}
-          save={(form) => (modal === 'new' ? createCategory(form) : updateCategory(modal.id, form))}
+          save={async (form) => { if (modal !== 'new') return updateCategory(modal.id, form); const made = await createCategory(form); showDone('Category created'); return made }}
           onClose={() => setModal(null)}
           onSaved={() => { setModal(null); load() }}
         />

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { showDone } from '../lib/ToastContext'
 import {
   listSpareParts, getSparePart, getPartStats, listPartCategories,
   createSparePart, updateSparePart, archiveSparePart, adjustStock,
@@ -89,7 +90,7 @@ function PartModal({ part, onClose, onSave }) {
     if (!part && form.opening_stock !== '') payload.opening_stock = Number(form.opening_stock)
     try {
       if (part) await updateSparePart(part.id, payload)
-      else await createSparePart(payload)
+      else { await createSparePart(payload); showDone('Part added') }
       onSave()
     } catch (ex) {
       setErr(errorText(ex, 'Save failed.'))

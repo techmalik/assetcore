@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { showDone } from '../../lib/ToastContext'
 import { listSites, createSite, updateSite, softDeleteSite, shutdownSite, reopenSite } from '../../lib/db/sites.js'
 import { listLocations } from '../../lib/db/locations.js'
 import { useToast } from '../../lib/ToastContext'
@@ -25,7 +26,7 @@ function SiteModal({ site, locations, onClose, onSave }) {
     try {
       const payload = { ...form, location_id: form.location_id || null }
       if (site) await updateSite(site.id, payload)
-      else await createSite(payload)
+      else { await createSite(payload); showDone('Site created', `${form.name.trim()} can now be chosen for assets and work.`) }
       onSave()
     } catch (ex) { setErr(errorText(ex)); setSaving(false) }
   }

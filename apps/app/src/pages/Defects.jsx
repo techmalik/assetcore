@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { showDone } from '../lib/ToastContext'
 import { useNavigate } from 'react-router-dom'
 import IntegrityTabs from '../components/IntegrityTabs.jsx'
 import {
@@ -73,7 +74,7 @@ function DefectModal({ defect, onClose, onSave, assets, sites, inspections }) {
     }
     try {
       if (defect) await updateDefect(defect.id, payload)
-      else await createDefect(payload)
+      else { await createDefect(payload); showDone('Defect recorded', 'It is on the defect register.') }
       onSave()
     } catch (ex) {
       setErr(errorText(ex, 'Save failed.'))
@@ -165,6 +166,7 @@ function RaiseModal({ defect, onClose, onRaised }) {
         title: title.trim() || undefined,
         sla_due: slaDue ? `${slaDue}T17:00:00Z` : null,
       })
+      showDone('Work order raised', 'The job is on the work order list.')
       onRaised()
     } catch (ex) {
       setErr(errorText(ex, 'Could not raise the job.', { already_raised: 'A work order has already been raised for this defect.' }))
@@ -233,6 +235,7 @@ function DeferralSection({ defect, canSubmit, canRead }) {
       })
       setAsking(false)
       setNotes('')
+      showDone('Submitted', 'The deferral request is with the approver.')
       load()
     } catch (ex) {
       setErr(errorText(ex, 'Could not send the request.', {

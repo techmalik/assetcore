@@ -47,7 +47,7 @@ export function CompleteMaintenanceModal({ asset, onClose, onCompleted }) {
         notes: form.notes.trim() || null,
         report: report || undefined,
       })
-      toast.success('Maintenance completed — health rescored.')
+      toast.done('Maintenance recorded', 'The asset health has been rescored.')
       onCompleted()
     } catch (ex) { setErr(errorText(ex, 'Failed to record maintenance completion.')); setSaving(false) }
   }
@@ -112,7 +112,7 @@ export function PMTaskCompleteModal({ task, onClose, onCompleted }) {
     try {
       await updatePMTask(task.id, { status: 'completed', completed_at: completedAt, notes: notes.trim() || null })
       if (report) await uploadMaintenanceReport(task.id, report)
-      toast.success('PM task completed — health rescored.')
+      toast.done('Task completed', 'The asset health has been rescored.')
       onCompleted()
     } catch (ex) { setErr(errorText(ex, 'Failed to complete task.')); setSaving(false) }
   }

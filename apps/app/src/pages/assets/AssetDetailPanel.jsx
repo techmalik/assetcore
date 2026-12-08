@@ -320,6 +320,12 @@ export function AssetDetailPanel({ asset, canEdit, canWO, canCompleteMaintenance
               <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--n800)' }}>{fmtDate(asset.next_maintenance_at)}</div>
             </div>
           </div>
+          {(!asset.last_maintenance_at || !asset.next_maintenance_at) && !asset.deleted_at && (
+            <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', background: 'var(--sab, #fef3c7)', border: '1px solid var(--sabr, #fcd34d)', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 12, color: 'var(--n800)' }}>
+              <span style={{ flex: 1, minWidth: 160 }}><strong>Maintenance dates missing.</strong> Add the last and next maintenance dates so this asset’s servicing and health are tracked.</span>
+              {canEdit && onEdit && <button type="button" onClick={onEdit} className="btn btn-secondary" style={{ height: 28, padding: '0 10px', fontSize: 12 }}>Add dates</button>}
+            </div>
+          )}
           {pmTasks === null ? <div style={{ fontSize: 12, color: 'var(--n400)' }}>Loading…</div> : pmTasks.length === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--n400)' }}>No PM tasks for this asset.</div>
           ) : pmTasks.slice(0, 8).map((t) => (

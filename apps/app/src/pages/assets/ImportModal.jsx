@@ -2,7 +2,7 @@ import { useState, useRef } from 'react'
 import { importAssets, readImportWorkbook } from '../../lib/db/assets'
 import { useToast } from '../../lib/ToastContext'
 import { errorText } from '../../lib/errors'
-import { downloadTemplate, parseCSV } from '../../lib/csv'
+import { csvCell, downloadTemplate, parseCSV } from '../../lib/csv'
 import { useAuth, useCan } from '../../lib/AuthContext.jsx'
 import { CURRENCY_CODE } from '../../lib/money.jsx'
 import Modal from '../../components/Modal.jsx'
@@ -15,6 +15,47 @@ const siteLabel = (s) => (s.location ? `${s.name} (in ${s.location})` : s.name)
 const STATUS_LABEL = { created: 'Ready', skipped: 'Skipped', error: 'Problem' }
 const DONE_LABEL = { created: 'Imported', skipped: 'Skipped', error: 'Problem' }
 const STATUS_COLOUR = { created: 'var(--sgt)', skipped: 'var(--sat)', error: 'var(--srt)' }
+
+// What the person should do about a row, worked out from why it was held
+// back. The reason says what is wrong; this says what to do next, and rows
+// with the same remedy are counted together so 26 repeated tags read as one
+// instruction, not 26.
+const REMEDIES = [
+  [/^Same AIN as row/, 'Repeated asset tag', 'These rows use an AIN that an earlier row in the same file already uses. Give each one its own AIN in the file, then upload the file again.'],
+  [/^AIN already in the register/, 'Already in the register', 'Nothing to do if these are the same assets. If any is a different asset, give it a different AIN and upload again.'],
+  [/^AIN and name are required/, 'Missing AIN or name', 'Fill in the AIN and the name on these rows, then upload again.'],
+  [/^unknown category/, 'Category not set up', 'Correct the spelling in the file, or add the category under Admin, Asset Categories, then upload again.'],
+  [/^unknown location/, 'Location not set up', 'Correct the spelling in the file, or add the location under Admin, Locations, then upload again.'],
+  [/^unknown site/, 'Site not set up', 'Correct the spelling in the file, or add the site under Admin, Sites, then upload again.'],
+  [/^parent_ain/, 'Parent asset not found', 'Put the parent asset on a row above its children, or correct the parent AIN, then upload again.'],
+  [/is not a date|must be after/, 'Date not understood', 'Write the date as 2026-03-31 or 31/03/2026, and make sure the next maintenance date is after the last, then upload again.'],
+  [/^unrecognized/, 'Value not recognised', 'Use one of the values shown in the template for status, criticality and lifecycle, then upload again.'],
+]
+const OTHER_REMEDY = ['Other', 'Correct these rows as the reason beside each says, then upload again.']
+
+function remedyFor(r) {
+  const hit = REMEDIES.find(([re]) => re.test(r.message || ''))
+  return hit ? [hit[1], hit[2]] : OTHER_REMEDY
+}
+
+// The rows that did not go in, as a file to work from: the original columns,
+// then why each was held back and what to do. Fix it, save it, upload it; the
+// rows already imported are skipped on the way back in, so nothing doubles.
+function downloadRowsToFix(fileName, rows, results) {
+  const held = results.filter((r) => r.status !== 'created')
+  const cols = [...new Set(held.flatMap((r) => Object.keys(rows[r.row - 2] || {})))]
+  const lines = [[...cols, 'row_in_original_file', 'why_it_was_not_imported', 'what_to_do'].map(csvCell).join(',')]
+  for (const r of held) {
+    const src = rows[r.row - 2] || {}
+    lines.push([...cols.map((c) => src[c] ?? ''), r.row, r.message || '', remedyFor(r)[1]].map(csvCell).join(','))
+  }
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${fileName.replace(/\.[^.]+$/, '') || 'assets'} - rows to fix.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}
 
 // ── Asset import ──────────────────────────────────────────────────────────────
 // Choose a file → see what it would do → import. Nothing is written until the
@@ -73,8 +114,10 @@ export function ImportModal({ onClose, onDone }) {
       setResult(imported); setPreview(null); setOnlyProblems(imported.summary.errors + imported.summary.skipped > 0)
       const { created, skipped, errors } = imported.summary
       const tail = `${plural(created, 'asset')} imported${skipped ? `, ${skipped} skipped` : ''}`
-      if (errors > 0) toast.error(`Import finished with ${plural(errors, 'problem')} — ${tail}.`)
-      else toast.success(`Import complete — ${tail}.`)
+      const held = skipped + errors
+      if (created > 0) toast.done('Upload successful', `${plural(created, 'asset')} added to the register.${held ? ` ${plural(held, 'row')} still ${held === 1 ? 'needs' : 'need'} attention.` : ''}`)
+      else if (errors > 0) toast.error(`Nothing was imported: ${plural(errors, 'row')} ${errors === 1 ? 'has' : 'have'} a problem.`)
+      else toast.info(`Nothing new to import — ${tail}.`)
       if (created > 0) onDone()
     } catch (ex) { setErr(errorText(ex, 'Import failed.')) }
     finally { setBusy('') }
@@ -91,6 +134,16 @@ export function ImportModal({ onClose, onDone }) {
   const willCreate = refs ? refs.categories + refs.locations + refs.sites : 0
   const stillMissing = missing ? missing.categories.length + missing.locations.length + missing.sites.length : 0
   const visible = shown ? shown.results.filter((r) => !onlyProblems || r.status !== 'created') : []
+  // Rows held back, grouped by what the person has to do about them.
+  const nextSteps = []
+  for (const r of shown ? shown.results : []) {
+    if (r.status === 'created') continue
+    const [label, todo] = remedyFor(r)
+    let g = nextSteps.find((x) => x.label === label)
+    if (!g) nextSteps.push(g = { label, todo, rows: [] })
+    g.rows.push(r.row)
+  }
+  const rowList = (list) => (list.length <= 12 ? list.join(', ') : `${list.slice(0, 12).join(', ')} and ${list.length - 12} more`)
 
   const footer = result ? (
     <>
@@ -182,6 +235,27 @@ export function ImportModal({ onClose, onDone }) {
             <div style={{ fontSize: 12, color: 'var(--n500)', marginBottom: 10, lineHeight: 1.6 }}>
               {plural(shown.summary.notes, 'asset')} {shown.summary.notes === 1 ? 'has' : 'have'} no maintenance dates. {result ? 'They are in the register; ' : 'They will still be imported; '}
               set the dates on each asset, or add a maintenance schedule, to have servicing tracked.
+            </div>
+          )}
+
+          {nextSteps.length > 0 && (
+            <div style={{ border: 'var(--bdr)', borderRadius: 8, padding: '10px 12px', marginBottom: 12, fontSize: 12, lineHeight: 1.6, color: 'var(--n700)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap', marginBottom: 4 }}>
+                <strong>{result ? 'What to do next' : 'Before these rows can be imported'}</strong>
+                <button type="button" onClick={() => downloadRowsToFix(fileName, rows, shown.results)} style={{ fontSize: 12, color: 'var(--b600)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                  ↓ Download the rows to fix (.csv)
+                </button>
+              </div>
+              {nextSteps.map((g) => (
+                <div key={g.label} style={{ marginTop: 6 }}>
+                  <div><strong>{g.label}</strong> · {plural(g.rows.length, 'row')} <span style={{ color: 'var(--n500)' }}>(row {rowList(g.rows)})</span></div>
+                  <div style={{ color: 'var(--n600)' }}>{g.todo}</div>
+                </div>
+              ))}
+              <div style={{ marginTop: 8, color: 'var(--n500)' }}>
+                {preview && preview.summary.created > 0 ? 'You can import the rows that are ready now and come back to these. ' : ''}
+                Uploading the corrected file again is safe: assets already in the register are skipped, never doubled.
+              </div>
             </div>
           )}
 

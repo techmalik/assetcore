@@ -2,7 +2,7 @@ import StatusBadge from '../../components/StatusBadge.jsx'
 import { fmtDate } from '../../lib/dates'
 import { TASK_STATUS, FREQ_LABEL } from './shared.jsx'
 
-export function TasksTable({ tasks, onComplete, onAssign, onReport, focusId }) {
+export function TasksTable({ tasks, onComplete, canComplete = () => true, onAssign, onReport, focusId }) {
   return (
     <>
       <table className="table-view-desktop" style={{width:'100%',borderCollapse:'collapse'}}>
@@ -50,7 +50,7 @@ export function TasksTable({ tasks, onComplete, onAssign, onReport, focusId }) {
                 </td>
                 <td style={{padding:'10px 14px'}}>
                   <div style={{display:'flex',gap:10,whiteSpace:'nowrap'}}>
-                    {onComplete && t.status !== 'completed' && t.status !== 'skipped' && (
+                    {onComplete && canComplete(t) && t.status !== 'completed' && t.status !== 'skipped' && (
                       <button onClick={() => onComplete(t)} className="row-action" style={{fontSize:11,color:'var(--b600)'}}>Mark done</button>
                     )}
                     {onAssign && t.status !== 'completed' && t.status !== 'skipped' && (
@@ -93,7 +93,7 @@ export function TasksTable({ tasks, onComplete, onAssign, onReport, focusId }) {
                   {onAssign && t.status !== 'completed' && t.status !== 'skipped' && (
                     <button onClick={() => onAssign(t)} className="btn btn-secondary" style={{height:36,padding:'0 14px',fontSize:12}}>{t.assignee ? 'Reassign' : 'Assign'}</button>
                   )}
-                  {onComplete && t.status !== 'completed' && t.status !== 'skipped' && (
+                  {onComplete && canComplete(t) && t.status !== 'completed' && t.status !== 'skipped' && (
                     <button onClick={() => onComplete(t)} className="btn btn-secondary" style={{height:36,padding:'0 14px',fontSize:12}}>Mark done</button>
                   )}
                 </div>

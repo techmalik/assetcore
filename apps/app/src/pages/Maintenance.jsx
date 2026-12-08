@@ -140,6 +140,7 @@ export default function Maintenance() {
     const done = completing
     setCompleting(null)
     setTasks(prev => prev.filter(t => t.id !== taskId))
+    toast.done('Task completed', 'The next one will be created from its schedule.')
     if (done && canSendReport) setReporting({ ...done, status: 'completed', justCompleted: true })
   }
 
@@ -223,7 +224,11 @@ export default function Maintenance() {
                       <SchedulesView schedules={schedules} canManage={canCreate} onArchive={handleArchiveSchedule} />
                     )
                   ) : (
-                    <TasksTable tasks={visibleTasks} focusId={tab === 'pm' ? deepLinkId : null} onComplete={canAssign ? setCompleting : null} onAssign={canAssign ? setAssigning : null}
+                    <TasksTable tasks={visibleTasks} focusId={tab === 'pm' ? deepLinkId : null} onComplete={setCompleting}
+                      // The server lets the person a task is assigned to finish it
+                      // without pm:update, so the button follows the same rule.
+                      canComplete={(t) => canAssign || (!!user?.id && t.assignee_id === user.id)}
+                      onAssign={canAssign ? setAssigning : null}
                       onReport={canSendReport ? setReporting : null} />
                   )}
                 </div>
@@ -256,8 +261,8 @@ export default function Maintenance() {
         setShowModal(false)
         // The server generates the first task on the spot when it falls due
         // within a week, so say which happened rather than a bare "saved".
-        if (schedule?.first_task) toast.success(`Schedule saved. Its first task is on the list, due ${fmtDate(schedule.first_task.due_date)}.`)
-        else if (schedule) toast.success(`Schedule saved. Its first task will appear a week before ${fmtDate(schedule.next_due)}.`)
+        if (schedule?.first_task) toast.done('Schedule created', `Its first task is on the list, due ${fmtDate(schedule.first_task.due_date)}.`)
+        else if (schedule) toast.done('Schedule created', `Its first task will appear a week before ${fmtDate(schedule.next_due)}.`)
         load()
       }}/>}
       {completing && <CompleteTaskModal task={completing} onClose={() => setCompleting(null)} onDone={onTaskCompleted}/>}

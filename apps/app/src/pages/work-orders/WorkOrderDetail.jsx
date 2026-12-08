@@ -72,7 +72,7 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
       await uploadWorkOrderAttachment(wo.id, file)
       const fresh = await getWorkOrder(wo.id)
       setWo(fresh)
-      toast.success('Attachment uploaded.')
+      toast.done('Upload successful', 'The file is attached to the work order.')
     } catch (ex) { toast.error(errorText(ex, 'Failed to upload attachment.')) }
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = '' }
   }

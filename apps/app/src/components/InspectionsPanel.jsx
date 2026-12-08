@@ -26,7 +26,7 @@ import { listSites } from '../lib/db/sites'
 import { listAssets } from '../lib/db/assets'
 import { listOrgUsers } from '../lib/db/orgMembers'
 import { downloadFile } from '../lib/db/files'
-import { useToast } from '../lib/ToastContext'
+import { useToast, showDone } from '../lib/ToastContext'
 import { useLocationFilter } from '../lib/LocationFilterContext'
 import { errorText } from '../lib/errors'
 import { INSPECTION_STATUS, badgeMap } from '../lib/domain'
@@ -76,6 +76,7 @@ function InspectionModal({ onClose, onSaved, sites, assets, users, templates }) 
         notes:          form.notes   || null,
         status:         'scheduled',
       })
+      showDone('Inspection scheduled', form.repeat_frequency ? 'The next one will be scheduled each time this is completed.' : undefined)
       onSaved()
     } catch (e) { setErr(errorText(e)) }
     finally { setSaving(false) }
@@ -240,7 +241,7 @@ function FindingsModal({ inspection, onClose, onSaved, readOnly = false }) {
           inspection_id: inspection.id,
         })
       }
-      if (saved?.next_inspection) toast.success(`Inspection completed. The next one is scheduled for ${fmtDate(saved.next_inspection.scheduled_date)}.`)
+      toast.done('Inspection submitted', saved?.next_inspection ? `The next one is scheduled for ${fmtDate(saved.next_inspection.scheduled_date)}.` : undefined)
       onSaved()
     } catch (e) {
       setErr(errorText(e, 'Failed to save.', { condition_rating_required: 'An overall condition rating is required.' }))
@@ -560,10 +561,11 @@ export default function InspectionsPanel({ embedded = false, selectedId = null, 
                     </td>
                     <td style={{padding:'11px 14px'}}>
                       <div style={{display:'flex',gap:10,whiteSpace:'nowrap'}}>
-                        {/* Completing is a PATCH gated on inspection:update. An
-                            officer can raise an inspection but not complete one,
-                            and used to fill the whole form in before being refused. */}
-                        {(ins.status === 'completed' || canReassign) && (
+                        {/* Completing needs inspection:update, or being the
+                            inspector it is assigned to (the server checks the
+                            same two). Anyone else used to fill the whole form
+                            in before being refused. */}
+                        {(ins.status === 'completed' || canReassign || (!!user?.id && ins.inspector_id === user.id)) && (
                           <button onClick={() => setModal(ins)} style={{fontSize:11,color:'var(--b600)',background:'none',border:'none',cursor:'pointer',padding:0}}>
                             {ins.status === 'completed' ? 'View' : 'Complete'}
                           </button>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { showDone } from '../lib/ToastContext'
 import IntegrityTabs from '../components/IntegrityTabs.jsx'
 import {
   listRisks, getRisk, getRiskMatrix, getRiskStats, createRisk, updateRisk, archiveRisk,
@@ -209,7 +210,7 @@ function RiskModal({ risk, onClose, onSave, assets, sites, members }) {
     }
     try {
       if (risk) await updateRisk(risk.id, payload)
-      else await createRisk(payload)
+      else { await createRisk(payload); showDone('Risk recorded') }
       onSave()
     } catch (ex) {
       setErr(errorText(ex, 'Save failed.', { residual_incomplete: 'A residual rating needs both a likelihood and a consequence.' }))

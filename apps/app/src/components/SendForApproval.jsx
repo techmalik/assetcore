@@ -1,4 +1,5 @@
 // Send a record to a named person for approval, and show where it has got to.
+import { showDone } from '../lib/ToastContext'
 //
 // The approval matrix (Approvals → Matrix) routes by role and amount. This
 // covers the other way sign-off works on site: the person who did the work
@@ -111,6 +112,7 @@ export default function SendForApproval({ entityType, entityId, kind, title, onC
         })
       }
       setNotes('')
+      showDone('Submitted', 'Your request is with the approver.')
       await load()
       if (onChanged) await onChanged()
     } catch (ex) {

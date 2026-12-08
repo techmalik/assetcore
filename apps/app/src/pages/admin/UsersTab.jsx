@@ -120,7 +120,7 @@ function InviteModal({ locations, sites, onClose, onInvited }) {
         extra_caps: scope.extra_caps,
       })
       if (invite_link) setLink({ url: invite_link, emailed: Boolean(email_sent) })
-      else { toast.success(`Invite sent to ${form.email}.`); onInvited(); onClose() }
+      else { toast.done('Invitation sent', `${form.email} has been emailed how to sign in.`); onInvited(); onClose() }
     } catch (ex) { setErr(errorText(ex)) } finally { setBusy(false) }
   }
 

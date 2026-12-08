@@ -95,7 +95,7 @@ function LicenceModal({ licence, authorities, sites, onClose, onSaved }) {
       }
       if (editing) await updateComplianceLicence(licence.id, payload)
       else         await createComplianceLicence(payload)
-      toast.success(editing ? 'Licence updated.' : 'Licence added.')
+      if (editing) toast.success('Licence updated.'); else toast.done('Licence added')
       onSaved()
     } catch (e) { setErr(errorText(e)) }
     finally { setSaving(false) }
@@ -172,7 +172,7 @@ function DetailPanel({ lic, onEdit, onDelete, onClose, canEdit, onDocUploaded })
     const file = e.target.files?.[0]
     if (!file) return
     setUploading(true)
-    try { onDocUploaded(await uploadComplianceDocument(lic.id, file)); toast.success('Document uploaded.') }
+    try { onDocUploaded(await uploadComplianceDocument(lic.id, file)); toast.done('Upload successful', 'The document is attached to the licence.') }
     catch (ex) { toast.error(errorText(ex, 'Failed to upload document.')) }
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = '' }
   }
@@ -285,7 +285,7 @@ function AuditFindingsModal({ audit, onClose, onChanged }) {
   const raise = async (f) => {
     try {
       const d = await raiseFindingDefect(audit.id, f.id)
-      toast.success(`Raised ${d.ref} on the defect register.`)
+      toast.done('Defect raised', `${d.ref} is on the defect register.`)
       await load(); onChanged()
     } catch (e) {
       toast.error(errorText(e, undefined, { already_raised: 'A defect has already been raised for this finding.' }))
@@ -439,7 +439,7 @@ function AuditModal({ audit, sites, users, assets, onClose, onSaved }) {
       }
       const saved = editing ? await updateComplianceAudit(audit.id, payload) : await createComplianceAudit(payload)
       if (reportFile) await uploadAuditDocument(saved?.id || audit.id, reportFile)
-      toast.success(editing ? 'Audit updated.' : 'Audit recorded.')
+      if (editing) toast.success('Audit updated.'); else toast.done('Audit recorded')
       onSaved()
     } catch (e) {
       setErr(errorText(e))
