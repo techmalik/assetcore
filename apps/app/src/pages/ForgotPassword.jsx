@@ -14,6 +14,9 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
+  // False when the server said it has no mail server: no link is on its way,
+  // so the screen must not tell the person to wait for one.
+  const [emailConfigured, setEmailConfigured] = useState(true)
   const [error, setError] = useState(null)
 
   const submit = async (e) => {
@@ -21,7 +24,8 @@ export default function ForgotPassword() {
     setError(null); setBusy(true)
     try {
       // The API always returns 200 here, whether or not the email is registered.
-      await forgotPassword(email)
+      const res = await forgotPassword(email)
+      setEmailConfigured(res?.email_configured !== false)
       setSent(true)
     } catch (err) {
       setError(errorText(err, 'Something went wrong. Please try again.'))
@@ -40,9 +44,13 @@ export default function ForgotPassword() {
         <div style={{padding:'36px 32px'}}>
           {sent ? (
             <>
-              <h1 style={{fontFamily:'var(--ff-d)',fontSize:22,fontWeight:700,letterSpacing:'-.3px',color:'var(--n950)',marginBottom:10}}>Check your email</h1>
+              <h1 style={{fontFamily:'var(--ff-d)',fontSize:22,fontWeight:700,letterSpacing:'-.3px',color:'var(--n950)',marginBottom:10}}>
+                {emailConfigured ? 'Check your email' : 'Email is not set up on this server'}
+              </h1>
               <p style={{fontSize:13,color:'var(--n500)',lineHeight:1.7,marginBottom:24}}>
-                If an account exists for <strong>{email}</strong>, we've sent a link to reset your password. The link expires in 1 hour.
+                {emailConfigured
+                  ? <>If an account exists for <strong>{email}</strong>, we've sent a link to reset your password. The link expires in 1 hour.</>
+                  : 'A reset link cannot be emailed yet. Ask your administrator to create a reset link for you under Admin, Users.'}
               </p>
               <Link to="/auth" className="btn btn-primary" style={{width:'100%',height:44,fontSize:14,display:'flex',alignItems:'center',justifyContent:'center',textDecoration:'none'}}>
                 Back to sign in

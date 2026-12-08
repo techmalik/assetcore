@@ -28,6 +28,7 @@ export const ERROR_MESSAGES = {
   missing_token: 'That link is incomplete. Use the full link from your invitation.',
   invalid_refresh_token: 'Your session has ended. Sign in again.',
   no_refresh_token: 'Your session has ended. Sign in again.',
+  password_change_required: 'Choose a new password before continuing.',
 
   // --- Authorisation and org context ---
   forbidden: 'Your role does not allow that.',

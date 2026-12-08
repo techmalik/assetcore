@@ -6,8 +6,8 @@ import { isDev } from '../config.js'
 import { hashPassword, verifyPassword } from './passwords.js'
 import { signAccessToken } from './jwt.js'
 import { issueToken, consumeToken, revokeAll } from './tokens.js'
-import { sendMail } from './mailer.js'
-import { requireAuth } from '../middleware/requireAuth.js'
+import { sendMail, mailConfigured } from './mailer.js'
+import { requireAuthBeforePasswordChange } from '../middleware/requireAuth.js'
 import { config } from '../config.js'
 import { resolveOrgRole, resolveSiteIds } from './membership.js'
 import { auditAuthEvent } from '../audit.js'
@@ -46,11 +46,15 @@ const tooMany = (req: Request, res: Response) =>
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: isTest ? 1000 : 10, standardHeaders: true, legacyHeaders: false, handler: tooMany, skipSuccessfulRequests: true })
 const forgotLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: isTest ? 1000 : 5, standardHeaders: true, legacyHeaders: false, handler: tooMany })
 
-async function issueSession(res: import('express').Response, user: { id: string; email: string }) {
+// must_change_password goes into the access token so requireAuth can refuse a
+// caller who has not chosen their own password yet. Every caller passes the
+// value it has just read from the users row (or false, right after a change).
+async function issueSession(res: import('express').Response, user: { id: string; email: string; must_change_password?: boolean }) {
   const { orgId, roleKey, siteScope, locationScope, extraCaps } = await resolveOrgRole(user.id)
   const siteIds = await resolveSiteIds(orgId, siteScope, locationScope)
   const accessToken = await signAccessToken({
     sub: user.id, email: user.email, org_id: orgId, role_key: roleKey, site_ids: siteIds, extra_caps: extraCaps,
+    must_change_password: user.must_change_password === true,
   })
   const refreshToken = await withOwnerClient((c) => issueToken(c, user.id, 'refresh'))
   res.cookie(REFRESH_COOKIE, refreshToken, refreshCookieOpts)
@@ -135,7 +139,7 @@ authRouter.post('/refresh', async (req, res) => {
     return res.status(401).json({ error: 'invalid_refresh_token' })
   }
 
-  const { rows } = await ownerPool.query('select id, email, status from public.users where id = $1', [userId])
+  const { rows } = await ownerPool.query('select id, email, status, must_change_password from public.users where id = $1', [userId])
   const user = rows[0]
   if (!user || user.status !== 'active') {
     res.clearCookie(REFRESH_COOKIE, { path: refreshCookieOpts.path })
@@ -158,7 +162,9 @@ authRouter.post('/logout', async (req, res) => {
   res.status(204).end()
 })
 
-authRouter.get('/me', requireAuth, async (req, res) => {
+// Open to a caller who still has to change their password: the app reads this
+// to learn that it must show the change screen.
+authRouter.get('/me', requireAuthBeforePasswordChange, async (req, res) => {
   const { rows } = await ownerPool.query(
     'select id, email, full_name, phone, avatar_url, must_change_password from public.users where id = $1',
     [req.claims!.sub]
@@ -205,7 +211,13 @@ authRouter.post('/forgot-password', forgotLimiter, async (req, res) => {
       text: `Reset your password: ${link}\n\nThis link expires in 1 hour. If you didn't request this, ignore this email.`,
     })
   }
-  res.status(200).json({ ok: true })
+  // With no mail server the link above never arrives, and the screen used to
+  // tell the person to check their email anyway. Whether this server can send
+  // mail at all is not a secret and says nothing about any one address: the
+  // answer is the same for every address, registered or not. The request is
+  // still recorded for a real account either way, so an administrator who is
+  // asked for a link can see that it was asked for.
+  res.status(200).json({ ok: true, email_configured: mailConfigured })
 })
 
 const resetSchema = z.object({ token: z.string().min(1), password: z.string().min(8) })
@@ -249,7 +261,7 @@ authRouter.post('/reset-password', async (req, res) => {
 
 const changePasswordSchema = z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(8) })
 
-authRouter.post('/change-password', requireAuth, async (req, res) => {
+authRouter.post('/change-password', requireAuthBeforePasswordChange, async (req, res) => {
   const parsed = changePasswordSchema.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
   const { currentPassword, newPassword } = parsed.data
@@ -273,6 +285,6 @@ authRouter.post('/change-password', requireAuth, async (req, res) => {
   // fresh session: it used to lose its refresh token with the rest and be
   // signed out within the hour, with a newly invited user's first act being
   // the forced password change.
-  const { accessToken } = await issueSession(res, { id: user.id, email: user.email })
+  const { accessToken } = await issueSession(res, { id: user.id, email: user.email, must_change_password: false })
   res.status(200).json({ ok: true, accessToken })
 })

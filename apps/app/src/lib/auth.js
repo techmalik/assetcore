@@ -51,6 +51,15 @@ export async function getSession() {
 
   try {
     const me = await api.get('/auth/me')
+    // The token still says "must change password" but the account no longer
+    // does: the password was set some other way, such as a reset link opened
+    // in this browser. The server would keep refusing this token until it
+    // expired, so swap it for a current one now, or sign out if that fails.
+    if (decodeJwt(token).mcp === true && !me.mustChangePassword) {
+      const refreshed = await refreshAccessToken()
+      if (!refreshed) { setAccessToken(null); return null }
+      token = getAccessToken()
+    }
     return sessionFromToken(token, {
       id: me.id,
       email: me.email,
@@ -74,6 +83,12 @@ export function onAuthStateChange(cb) {
 export function getOrgRole(session) {
   if (!session?.access_token) return { orgId: null, roleKey: null, extraCaps: [] }
   const c = decodeJwt(session.access_token)
+  // A token marked `mcp` belongs to someone who still has to choose their own
+  // password, and the server refuses it on every organisation route. Reporting
+  // no organisation until then keeps the app from loading the organisation
+  // and its sites behind the change screen, only to be refused. The token
+  // issued by the password change carries no mark, so they load then.
+  if (c.mcp === true) return { orgId: null, roleKey: c.role_key ?? null, extraCaps: c.extra_caps ?? [] }
   return { orgId: c.org_id ?? null, roleKey: c.role_key ?? null, extraCaps: c.extra_caps ?? [] }
 }
 
@@ -102,7 +117,8 @@ export async function changePassword(currentPassword, newPassword) {
   return res
 }
 
-/** Always answers ok, whether or not the address has an account. */
+/** Always answers ok, whether or not the address has an account.
+ * `email_configured` is false when the server has no mail server to send with. */
 export async function forgotPassword(email) {
   return api.post('/auth/forgot-password', { email })
 }
