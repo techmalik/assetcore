@@ -16,6 +16,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import StatusBadge from './StatusBadge.jsx'
 import SendForApproval from './SendForApproval.jsx'
 import AssignModal, { assignmentSummary } from './AssignModal.jsx'
+import InspectionTemplates from './InspectionTemplates.jsx'
 import { useAuth, useCan } from '../lib/AuthContext'
 import {
   listInspections, createInspection, updateInspection, uploadInspectionReport,
@@ -40,6 +41,9 @@ const KIND_META = {
   regulatory:    { label:'Regulatory',   c:'var(--b600)' },
   environmental: { label:'Environmental', c:'var(--sgt)' },
 }
+// The same options for the checklist editor, so a checklist can only be given
+// a type the New inspection form offers.
+const KIND_OPTIONS = Object.entries(KIND_META).map(([k, m]) => [k, m.label])
 
 /** An inspection still open past its scheduled date. Drives the tab badge. */
 const REPEAT_LABEL = { daily:'Every day', weekly:'Every week', monthly:'Every month', quarterly:'Every 3 months', semi_annual:'Every 6 months', annual:'Every year' }
@@ -52,7 +56,7 @@ function isOverdue(ins) {
 }
 
 // ── Create Modal ─────────────────────────────────────────────────────────────
-function InspectionModal({ onClose, onSaved, sites, assets, users, templates }) {
+function InspectionModal({ onClose, onSaved, sites, assets, users, templates, canManageTemplates }) {
   const today = todayISO()
   const [form, setForm] = useState({ title:'', kind:'condition', scheduled_date:today, asset_id:'', site_id:'', inspector_id:'', template_id:'', notes:'', repeat_frequency:'' })
   const [saving, setSaving] = useState(false)
@@ -126,6 +130,13 @@ function InspectionModal({ onClose, onSaved, sites, assets, users, templates }) 
               ))}
             </select>
           </label>
+          {/* An empty select with no reason given reads as a fault. Say there
+              is nothing for this type, and where to add one for those who can. */}
+          {!templates.some(t => t.kind === form.kind) && (
+            <p style={{fontSize:11.5,color:'var(--n500)',lineHeight:1.5,marginTop:-6}}>
+              No checklist for this type yet.{canManageTemplates ? ' Add one under Checklists.' : ''}
+            </p>
+          )}
           {(() => {
             const picked = templates.find(t => t.id === form.template_id)
             if (!picked) {
@@ -392,6 +403,7 @@ export default function InspectionsPanel({ embedded = false, selectedId = null, 
   const [err, setErr]                 = useState(null)
   const [modal, setModal]             = useState(null) // null|'create'|inspection-obj
   const [assigning, setAssigning]     = useState(null)
+  const [managingTemplates, setManagingTemplates] = useState(false)
   const [tab, setTab]                 = useState('open')
   const [mineOnly, setMineOnly]       = useState(false)
   const selectedRef = useRef(null)
@@ -466,6 +478,11 @@ export default function InspectionsPanel({ embedded = false, selectedId = null, 
               <p style={{fontSize:12,color:'var(--n500)'}}>Safety, condition, integrity &amp; regulatory inspections</p>
             </div>
             <div style={{flex:1}}/>
+            {/* Checklists are managed by whoever holds inspection:update, the
+                capability the three template routes ask for. */}
+            {canReassign && (
+              <button onClick={() => setManagingTemplates(true)} className="btn btn-secondary" style={{height:32,padding:'0 14px',fontSize:13}}>Checklists</button>
+            )}
             {canCreate && (
               <button onClick={() => setModal('create')} className="row-action" style={{height:32,padding:'0 14px',background:'var(--b500)',color:'#fff',borderRadius:4,fontSize:13,fontWeight:500,gap:6}}>
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="#fff" strokeWidth="1.4" strokeLinecap="round"/></svg>
@@ -487,13 +504,16 @@ export default function InspectionsPanel({ embedded = false, selectedId = null, 
             style={{height:26,padding:'0 10px',marginBottom:8,border:`1px solid ${mineOnly?'var(--b300)':'var(--n200)'}`,borderRadius:99,background:mineOnly?'var(--b50)':'var(--n0)',fontSize:11,fontWeight:mineOnly?600:400,color:mineOnly?'var(--b700)':'var(--n600)',cursor:'pointer'}}>
             Assigned to me
           </button>
-          {embedded && canCreate && (
+          {embedded && (canCreate || canReassign) && (
             <>
               <div style={{flex:1}}/>
-              <button onClick={() => setModal('create')} className="row-action" style={{height:28,padding:'0 12px',marginBottom:8,background:'var(--b500)',color:'#fff',borderRadius:4,fontSize:12,fontWeight:500,gap:6}}>
+              {canReassign && (
+                <button onClick={() => setManagingTemplates(true)} className="btn btn-secondary" style={{height:28,padding:'0 12px',marginBottom:8,fontSize:12}}>Checklists</button>
+              )}
+              {canCreate && <button onClick={() => setModal('create')} className="row-action" style={{height:28,padding:'0 12px',marginBottom:8,background:'var(--b500)',color:'#fff',borderRadius:4,fontSize:12,fontWeight:500,gap:6}}>
                 <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="#fff" strokeWidth="1.4" strokeLinecap="round"/></svg>
                 New Inspection
-              </button>
+              </button>}
             </>
           )}
         </div>
@@ -586,11 +606,16 @@ export default function InspectionsPanel({ embedded = false, selectedId = null, 
       </div>
 
       {modal === 'create' && (
-        <InspectionModal sites={sites} assets={assets} users={users} templates={templates} onClose={() => setModal(null)} onSaved={() => { setModal(null); load() }}/>
+        <InspectionModal sites={sites} assets={assets} users={users} templates={templates} canManageTemplates={canReassign} onClose={() => setModal(null)} onSaved={() => { setModal(null); load() }}/>
       )}
       {modal && modal !== 'create' && (
         <FindingsModal inspection={modal} readOnly={modal.status === 'completed'}
           onClose={() => setModal(null)} onSaved={() => { setModal(null); load() }}/>
+      )}
+      {/* Reload on close, so the New inspection form offers what was just
+          added and stops offering what was deleted. */}
+      {managingTemplates && (
+        <InspectionTemplates kinds={KIND_OPTIONS} onClose={() => { setManagingTemplates(false); load() }}/>
       )}
       {assigning && (
         <AssignModal title="Assign inspector" subtitle={assigning.title} users={users} currentId={assigning.inspector_id}

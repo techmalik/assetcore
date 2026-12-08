@@ -17,6 +17,9 @@ const ROUTES = {
   asset: (id) => `/assets?id=${id}`,
   compliance_licence: (id) => `/compliance?id=${id}`,
   approval: (id) => `/approvals?id=${id}`,
+  // Escalation rules can point at a defect (0027), which used to leave those
+  // notifications with no way through to the record.
+  defect: (id) => `/defects?id=${id}`,
 }
 
 // Human label for the button that opens the target.
@@ -27,6 +30,7 @@ const LABELS = {
   asset: 'Open asset',
   compliance_licence: 'Open licence',
   approval: 'Open request',
+  defect: 'Open defect',
 }
 
 /** Route for a notification, or null when it isn't linkable. */

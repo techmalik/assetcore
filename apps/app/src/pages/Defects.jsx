@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { showDone } from '../lib/ToastContext'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import IntegrityTabs from '../components/IntegrityTabs.jsx'
 import {
   listDefects, getDefect, getDefectStats, createDefect, updateDefect,
@@ -335,6 +335,17 @@ export default function Defects() {
     setDetail({ id, loading: true })
     try { setDetail(await getDefect(id)) } catch { setDetail(null) }
   }
+
+  // Deep-link landing (?id=), the address a notification's "Open defect"
+  // button leads to. The detail is fetched by id, so it opens even when the
+  // register's filters would leave that defect off the list.
+  const [searchParams] = useSearchParams()
+  const linkedId = searchParams.get('id')
+  useEffect(() => {
+    if (!linkedId) return
+    setDetail({ id: linkedId, loading: true })
+    getDefect(linkedId).then(setDetail).catch(() => setDetail(null))
+  }, [linkedId])
 
   const setStatus = async (id, status) => {
     await updateDefect(id, { status })

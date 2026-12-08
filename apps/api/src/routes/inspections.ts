@@ -398,12 +398,19 @@ inspectionsRouter.patch('/inspection-templates/:id', requireCap('inspection:upda
   const { setSql, values } = buildSet(patch, TEMPLATE_ALLOWED)
   if (!setSql) return res.status(400).json({ error: 'empty_patch' })
 
+  // Renaming onto a name another checklist holds trips the same unique
+  // constraint as creating one, and now that the app has an editor it can
+  // happen. Answer it the way POST does, not with a 500.
   const row = await withOrgContext(claimsFromReq(req), (c) =>
     c.query(
       `update public.inspection_templates set ${setSql} where id = $1 and deleted_at is null returning *`,
       [req.params.id, ...values]
     ).then((r) => r.rows[0])
-  )
+  ).catch((err: unknown) => {
+    if (err instanceof Error && err.message.includes('inspection_templates_org_id_name_key')) return 'duplicate' as const
+    throw err
+  })
+  if (row === 'duplicate') return res.status(409).json({ error: 'duplicate_name' })
   if (!row) return res.status(404).json({ error: 'not_found' })
   res.json(row)
 })

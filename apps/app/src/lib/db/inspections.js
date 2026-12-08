@@ -47,3 +47,20 @@ export const RATING_LABEL = Object.fromEntries(CONDITION_RATINGS.map(([v, l]) =>
 export async function listInspectionTemplates({ include_inactive = false } = {}) {
   return api.get(`/inspection-templates${include_inactive ? '?include_inactive=true' : ''}`)
 }
+
+// Checklist management, for whoever holds inspection:update. input is
+// { name, kind, description, items: string[], active }. A name already in use
+// answers 409 duplicate_name.
+export async function createInspectionTemplate(input) {
+  return api.post('/inspection-templates', input)
+}
+
+export async function updateInspectionTemplate(id, patch) {
+  return api.patch(`/inspection-templates/${id}`, patch)
+}
+
+// A soft delete on the server: inspections already raised keep their copy of
+// the items.
+export async function deleteInspectionTemplate(id) {
+  await api.del(`/inspection-templates/${id}`)
+}

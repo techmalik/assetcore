@@ -22,6 +22,14 @@ const KIND_META = {
   work_completed:{ label:'Completed',   dot:'var(--sg)', bg:'var(--sgb)', c:'var(--sgt)' },
   report_uploaded:{ label:'Report',     dot:'var(--sl)', bg:'var(--slb)', c:'var(--slt)' },
   licence_expiry:{ label:'Compliance',  dot:'var(--sr)', bg:'var(--srb)', c:'var(--srt)' },
+  // Kinds the server has sent for a while (approval routing, escalation rules
+  // in 0023/0027, the low stock check in 0022) that used to fall through to
+  // the grey "Notification" tag.
+  approval_pending:  { label:'Approval', dot:'var(--sl)', bg:'var(--slb)', c:'var(--slt)' },
+  approval_forwarded:{ label:'Approval', dot:'var(--sl)', bg:'var(--slb)', c:'var(--slt)' },
+  approval_decided:  { label:'Approval', dot:'var(--sl)', bg:'var(--slb)', c:'var(--slt)' },
+  escalation:    { label:'Escalation',  dot:'var(--sa)', bg:'var(--sab)', c:'var(--sat)' },
+  low_stock:     { label:'Stock',       dot:'var(--sa)', bg:'var(--sab)', c:'var(--sat)' },
   system:        { label:'System',      dot:'var(--n400)', bg:'var(--n100)', c:'var(--n700)' },
 }
 const DEFAULT_META = { label:'Notification', dot:'var(--n400)', bg:'var(--n100)', c:'var(--n700)' }
@@ -72,6 +80,11 @@ const PREF_KINDS = [
   { key:'pm_due',         label:'PM due reminders',       desc:'Upcoming PM tasks (7-day warning)' },
   { key:'pm_overdue',     label:'PM overdue alerts',      desc:'Tasks that missed their due date' },
   { key:'licence_expiry', label:'Licence expiry',         desc:'Licences and permits nearing expiry' },
+  { key:'approval_pending',   label:'Approval requests',  desc:'A request is waiting on you' },
+  { key:'approval_forwarded', label:'Approval forwarded', desc:'A request was passed to you' },
+  { key:'approval_decided',   label:'Approval decisions', desc:'A request you raised was decided' },
+  { key:'escalation',     label:'Escalations',            desc:'Something overdue was escalated to you' },
+  { key:'low_stock',      label:'Low stock',              desc:'A part fell to its reorder level' },
   // `system` used to be listed here too, offering a toggle for a kind nothing
   // in the codebase has ever emitted. Removed rather than left as a control
   // that does nothing. (pm_due kept — 0016 gives it a real producer.)
