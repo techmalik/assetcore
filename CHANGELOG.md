@@ -5,6 +5,37 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Import an asset register straight from Excel.** The Assets page takes an
+  .xlsx or .csv as the client keeps it: their own column names (`asset_tag`,
+  `category_code`, `plant_code`), dates as 01/10/2008 or 1 Oct 2008, "Not
+  Operational" for a status. It previews first (how many will be created,
+  which rows are skipped and why, nothing written), offers to create the
+  locations, sites and categories the file names that the register does not
+  have yet, and only then imports. A tag used twice in one file is reported
+  against the row that used it first. Maintenance dates are optional.
+- **Alerts go out by email as well as in the app.** Work assigned to you,
+  maintenance and inspections due or overdue, and licences expiring are
+  emailed by default with a link to the item; each person can turn any of them
+  off under Notifications, Preferences, where there is also "Send me a test
+  email". Needs the SMTP relay; without one the page says so and alerts stay
+  in the app. Migration 0032.
+- **Inspections can repeat.** Give an inspection a frequency and completing it
+  schedules the next one for the same inspector. Inspectors are reminded the
+  day before and told when one is overdue.
+- **A new maintenance schedule produces its first task at once** when that
+  task is already due, instead of waiting for the 06:00 run, and says so.
+- **Fixes found preparing for NGML's testing.** Changing your password no
+  longer signs you out within the hour. An office behind one internet address
+  is no longer locked out after ten people sign in (only failed attempts
+  count). Sign-in tokens are kept out of the server logs. The bell count no
+  longer drifts when a notice is marked read twice. "Complete" on an
+  inspection and "Mark done" on a maintenance task are shown only to roles
+  that may use them. Links from the map, the scanner and analytics open the
+  asset. A maintenance notice opens on its task. Organisation and currency
+  settings are editable by the owner only, which is what the server always
+  enforced. A second category, or a second site under the same location, with
+  a name already in use is refused.
+
 - **Phone and tablet pass over the whole app.** Every route was measured at
   390px, 820px and 1024px; nothing overflows its viewport at any of them now.
   What was wrong and is fixed:

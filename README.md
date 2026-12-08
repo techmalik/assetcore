@@ -36,7 +36,7 @@ Explicitly parked, not part of the current licensed build:
 - Notification dismissal/deletion — `public.notifications` has no delete grant
   (read/insert/update only), so the detail pane offers "Mark as unread" rather
   than a true dismiss
-- Email/SMS notification channels (in-app + polling only)
+- SMS notification channel (alerts go in-app and by email; email needs the SMTP relay set)
 - `memberships.site_scope` enforcement (column exists, not checked)
 - Telemetry ingest (`devices`/`telemetry_readings` schema exists, no ingest path)
 - SSO (Azure AD) — `signInWithSSO` boundary reserved in `apps/app/src/lib/auth.js`, not implemented

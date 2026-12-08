@@ -12,7 +12,7 @@ or the client's ICT team, with root/sudo on the target host, are following it.
 - DNS name(s) for the instance (e.g. `assetcore.client.example`).
 - TLS certificates for that name, or a reverse proxy / load balancer in front
   that terminates TLS (see `deploy/nginx/nginx.conf` for both options).
-- An SMTP relay for password-reset and invite emails (host, port, credentials).
+- An SMTP relay for password-reset and invite emails and for emailed alerts (host, port, credentials).
   Without one, the API prints those emails to its container logs instead —
   acceptable for a first commissioning, not for steady-state production. See
   *Email delivery (SMTP)* below for the options, including hosted services.
@@ -138,9 +138,15 @@ release, see `docs/UPGRADE.md`.
 
 ## Email delivery (SMTP)
 
-AssetCore sends exactly three transactional emails — the invite, the
-admin-triggered password reset, and the self-service "forgot password" — all
-through one nodemailer SMTP transport (`apps/api/src/auth/mailer.ts`). There is
+AssetCore sends three sign-in emails (the invite, the admin-triggered password
+reset, and the self-service "forgot password") and an email copy of alerts
+(work assigned, maintenance and inspections due or overdue, licences expiring;
+each user can switch kinds off under Notifications, Preferences). All go
+through one nodemailer SMTP transport (`apps/api/src/auth/mailer.ts`); alert
+emails are sent by a job that runs every minute and retries a failed send
+three times. Links in every email are built from `APP_ORIGIN`, so that must be
+the address users open in their browser. To confirm delivery after setting the
+relay, sign in and use Notifications, Preferences, "Send me a test email". There is
 no provider SDK, so anything that speaks SMTP works, configured entirely in
 `deploy/.env.deploy`:
 
