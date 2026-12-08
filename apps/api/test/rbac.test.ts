@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { can } from '@assetcore/rbac'
 import { ownerClient, USERS, ORG_A, SITE_A1, SITE_A2, ASSET_A1, ASSET_A2, ASSET_B1 } from './fixtures.js'
-import { apiAs, type Api } from './helpers.js'
+import { apiAs, uniqueSuffix, type Api } from './helpers.js'
 
 describe('tenant isolation', () => {
   it('org A cannot read org B assets by id', async () => {
@@ -48,7 +48,7 @@ describe('TASK-1.1: org:manage gate on sites/locations/categories', () => {
 
   it('manager (granted org:manage) can create a site', async () => {
     const api = await apiAs(USERS.opsManagerA.email)
-    const res = await api.post('/api/sites').send({ name: 'Created By Ops Manager Test' })
+    const res = await api.post('/api/sites').send({ name: `Created By Ops Manager Test ${uniqueSuffix()}` })
     expect(res.status).toBe(201)
   })
 })
@@ -127,7 +127,7 @@ describe('TASK-2.6: revocation takes effect on the very next request, not at tok
     const api = await apiAs(USERS.revocable.email) // logged in while still 'owner'
 
     // Sanity: still owner, so org:manage-gated action succeeds right now.
-    const before = await api.post('/api/sites').send({ name: 'Pre-Revocation Site' })
+    const before = await api.post('/api/sites').send({ name: `Pre-Revocation Site ${uniqueSuffix()}` })
     expect(before.status).toBe(201)
 
     // Downgrade the membership directly in the DB — no new token is issued,

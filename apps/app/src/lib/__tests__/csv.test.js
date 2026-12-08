@@ -21,6 +21,12 @@ describe('parseCSV', () => {
     expect(parseCSV('ain,name,site\n\n,,\nAST-1,Pump\n')).toEqual([{ ain: 'AST-1', name: 'Pump', site: '' }])
   })
 
+  it('drops a bracketed unit from a header, so value (NGN) reads as value', () => {
+    expect(parseCSV('ain,Value (NGN),runtime_hours\nAST-1,5000000,10\n')).toEqual([
+      { ain: 'AST-1', value: '5000000', runtime_hours: '10' },
+    ])
+  })
+
   it('answers no rows for an empty or header-only file', () => {
     expect(parseCSV('')).toEqual([])
     expect(parseCSV('ain,name\n')).toEqual([])

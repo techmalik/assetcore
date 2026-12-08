@@ -2,7 +2,8 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { withOrgContext } from '../../db.js'
 import { claimsFromReq } from '../../claims.js'
-import { requireCap } from '../../middleware/rbac.js'
+import multer from 'multer'
+import { requireCap, hasCap } from '../../middleware/rbac.js'
 import { auditFromReq } from '../../audit.js'
 import { refreshAssetHealth, previewAssetHealth } from '../../healthService.js'
 import { buildSet, buildInsert } from '../../sqlUtil.js'
@@ -10,6 +11,7 @@ import { isSiteShutdown, SITE_SHUTDOWN_ERROR } from '../../siteShutdown.js'
 import { ASSET_STATUSES, ASSET_DEPRECIATION_METHODS, LIFECYCLE_STATUSES, CRITICALITIES } from '@assetcore/domain'
 import { ASSET_SELECT, recomputeDerived, maintenanceDatesOrdered } from '../../services/assets.js'
 import { importAssets, importSummary } from '../../services/assetImport.js'
+import { readWorkbookRows, SpreadsheetError } from '../../services/assetImportRows.js'
 import { transferAssets } from '../../services/assetTransfer.js'
 import { parseOr400 } from '../../http/validate.js'
 
@@ -293,15 +295,53 @@ coreRouter.post('/assets', requireCap('asset:create'), async (req, res) => {
   res.status(201).json(row)
 })
 
+const MAX_IMPORT_ROWS = 1000
+
+// An Excel register, read into the same rows a CSV gives. The file is parsed
+// in memory and never stored: it is an input to the import, not a document.
+const importFile = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } })
+
+coreRouter.post('/assets/import/read', requireCap('asset:create'), (req, res, next) => {
+  importFile.single('file')(req, res, (err: unknown) => {
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') return void res.status(400).json({ error: 'file_too_large' })
+    if (err) return next(err as Error)
+    next()
+  })
+}, async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'missing_file' })
+  try {
+    const { sheet, rows } = await readWorkbookRows(req.file.buffer)
+    if (rows.length > MAX_IMPORT_ROWS) return res.status(400).json({ error: 'too_many_rows', max: MAX_IMPORT_ROWS })
+    res.json({ sheet, rows })
+  } catch (err) {
+    if (err instanceof SpreadsheetError) return res.status(400).json({ error: err.code })
+    throw err
+  }
+})
+
+// dry_run answers what an import would do and keeps nothing, which is how the
+// screen shows a preview before anything is written. create_missing adds the
+// categories, locations and sites the file names but the org lacks; that is
+// org:manage work, so it is refused to a caller who could not add them by hand.
 coreRouter.post('/assets/import', requireCap('asset:create'), async (req, res) => {
   const rows = Array.isArray(req.body?.rows) ? req.body.rows : null
   if (!rows) return res.status(400).json({ error: 'invalid_request' })
-  if (rows.length > 1000) return res.status(400).json({ error: 'too_many_rows', max: 1000 })
+  if (rows.length > MAX_IMPORT_ROWS) return res.status(400).json({ error: 'too_many_rows', max: MAX_IMPORT_ROWS })
+  const dryRun = req.body.dry_run === true
+  const createMissing = req.body.create_missing === true
+  if (createMissing && !hasCap(req, 'org:manage')) return res.status(403).json({ error: 'forbidden', capability: 'org:manage' })
 
-  const results = await withOrgContext(claimsFromReq(req), (c) =>
-    importAssets(c, rows, { userId: req.claims!.sub, orgId: req.claims!.org_id!, ip: req.ip ?? null })
+  const outcome = await withOrgContext(claimsFromReq(req), (c) =>
+    importAssets(c, rows, { userId: req.claims!.sub, orgId: req.claims!.org_id!, ip: req.ip ?? null }, { dryRun, createMissing })
   )
-  res.json({ summary: importSummary(results), results })
+  res.json({
+    dry_run: dryRun,
+    summary: importSummary(outcome.results),
+    results: outcome.results,
+    missing: outcome.missing,
+    created_references: outcome.createdReferences,
+    created_names: outcome.createdNames,
+  })
 })
 
 coreRouter.patch('/assets/:id', requireCap('asset:update'), async (req, res) => {

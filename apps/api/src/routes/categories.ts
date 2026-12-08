@@ -28,6 +28,10 @@ categoriesRouter.post('/categories', requireCap('org:manage'), async (req, res) 
   const { name, code } = parsed.data
 
   const row = await withOrgContext(claimsFromReq(req), async (c) => {
+    // Two categories with one name are indistinguishable in every picker, and
+    // an import cannot tell which one a row means.
+    const dup = await c.query('select 1 from public.asset_categories where lower(btrim(name)) = lower(btrim($1)) limit 1', [name])
+    if (dup.rowCount) return null
     const { rows } = await c.query(
       'insert into public.asset_categories (org_id, name, code) values (current_org_id(), $1, $2) returning *',
       [name, code ?? null]
@@ -36,6 +40,7 @@ categoriesRouter.post('/categories', requireCap('org:manage'), async (req, res) 
     await auditFromReq(c, req, { action: 'category.create', entityType: 'asset_category', entityId: cat.id, after: cat })
     return cat
   })
+  if (!row) return res.status(409).json({ error: 'duplicate_name' })
   res.status(201).json(row)
 })
 

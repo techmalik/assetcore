@@ -142,6 +142,13 @@ sitesRouter.post('/sites', requireCap('org:manage'), async (req, res) => {
       )
       locId = loc[0].id
     }
+    // The same site name twice under one location cannot be told apart in a
+    // picker or matched by an import. The same name under another location is fine.
+    const dup = await c.query(
+      'select 1 from public.sites where lower(btrim(name)) = lower(btrim($1)) and location_id is not distinct from $2 and deleted_at is null limit 1',
+      [name, locId]
+    )
+    if (dup.rowCount) return null
     const { rows } = await c.query(
       `insert into public.sites (org_id, name, code, region, lat, lng, location_id)
        values (current_org_id(), $1, $2, $3, $4, $5, $6) returning *`,
@@ -151,6 +158,7 @@ sitesRouter.post('/sites', requireCap('org:manage'), async (req, res) => {
     await auditFromReq(c, req, { action: 'site.create', entityType: 'site', entityId: site.id, after: site })
     return site
   })
+  if (!row) return res.status(409).json({ error: 'duplicate_name' })
   res.status(201).json(row)
 })
 

@@ -26,7 +26,12 @@ if (isDev) {
   app.use(cors({ origin: config.APP_ORIGIN, credentials: true }))
 }
 app.use(cookieParser())
-app.use(express.json())
+// 100 KB is plenty for a form and too little for a register: a 110-row import
+// was already 59 KB, and the route accepts up to 1,000 rows. Only that route
+// gets the larger limit.
+const jsonBody = express.json()
+const importBody = express.json({ limit: '5mb' })
+app.use((req, res, next) => (req.path === '/api/assets/import' ? importBody : jsonBody)(req, res, next))
 app.use(pinoHttp({ logger }))
 
 app.use('/api', apiRouter)

@@ -182,7 +182,7 @@ export default function Assets() {
             </button>
             {canCreate && !archivedView && (
               <>
-                <button onClick={() => setImporting(true)} className="btn btn-secondary" style={{ height: 32, padding: '0 12px', fontSize: 13 }}>Import CSV</button>
+                <button onClick={() => setImporting(true)} className="btn btn-secondary" style={{ height: 32, padding: '0 12px', fontSize: 13 }}>Import</button>
                 <button onClick={() => setLabelling(true)} disabled={visibleAssets.length === 0} className="btn btn-secondary" style={{ height: 32, padding: '0 12px', fontSize: 13, opacity: visibleAssets.length === 0 ? .5 : 1 }} title="Print a QR label for every asset in the list below">Labels</button>
                 <button onClick={() => setModal('add')} style={{ height: 32, padding: '0 14px', background: 'var(--b500)', color: '#fff', border: 'none', borderRadius: 4, fontSize: 13, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" /></svg>

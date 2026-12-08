@@ -24,8 +24,18 @@ export async function restoreAsset(id) {
   return api.post(`/assets/${id}/restore`)
 }
 
-export async function importAssets(rows) {
-  return api.post('/assets/import', { rows })
+// dryRun answers what the import would do and writes nothing (the preview);
+// createMissing adds the categories, locations and sites the file names but
+// the organisation does not have yet.
+export async function importAssets(rows, { dryRun = false, createMissing = false } = {}) {
+  return api.post('/assets/import', { rows, dry_run: dryRun, create_missing: createMissing })
+}
+
+// An Excel workbook, read by the server into the rows a CSV would give.
+export async function readImportWorkbook(file) {
+  const form = new FormData()
+  form.append('file', file)
+  return api.upload('/assets/import/read', form)
 }
 
 export async function uploadAssetPhoto(id, file) {

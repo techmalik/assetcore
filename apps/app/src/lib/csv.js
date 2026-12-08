@@ -8,21 +8,28 @@ import { saveBlob } from './apiClient'
 // dates by recompute_asset_health_for(), so an imported value would be
 // overwritten on the very next write. Importers who supplied one were being
 // quietly ignored.
-export const CSV_HEADERS = ['ain', 'name', 'category', 'location', 'site', 'status', 'manufacturer', 'model', 'serial_number', 'install_date', 'purchase_date', 'runtime_hours', 'value', 'last_maintenance_date', 'next_maintenance_date', 'tags', 'lat', 'lng']
+export const CSV_HEADERS = ['ain', 'name', 'category', 'location', 'site', 'parent_ain', 'status', 'criticality', 'lifecycle_status', 'manufacturer', 'model', 'serial_number', 'supplier', 'install_date', 'purchase_date', 'warranty_expiry', 'runtime_hours', 'value', 'last_maintenance_date', 'next_maintenance_date', 'tags', 'lat', 'lng', 'notes']
 
 export function csvCell(v) {
   const s = String(v ?? '')
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-export function downloadTemplate() {
+// What a header says about its column beyond the name: `value` is money in
+// the org's base currency, so the template spells it out. parseCSV drops the
+// bracketed part again, so `value (NGN)` and plain `value` both read as value.
+function templateHeader(h, currency) {
+  return h === 'value' ? `value (${currency})` : h
+}
+
+export function downloadTemplate(currency = 'NGN') {
   // One value per header, in the same order. The '90' that used to sit
   // between value and last_maintenance_date was health_score, dropped from
   // CSV_HEADERS above and left behind here — it shifted every date, the
   // tags and both coordinates one column left in the file we hand people.
-  const example = ['AST-001', 'Compressor Unit X-5', 'Compressor', 'Lagos', 'Lagos DS-04', 'operational', 'GE', 'GCF-700', 'SN-001', '2023-01-15', '2022-11-01', '18240', '5000000', '2025-06-01', '2025-12-01', 'critical,offshore', '6.45', '3.4']
+  const example = ['AST-001', 'Compressor Unit X-5', 'Compressor', 'Lagos', 'Lagos DS-04', '', 'operational', 'high', 'in_service', 'GE', 'GCF-700', 'SN-001', 'GE Oil & Gas Nigeria', '2023-01-15', '2022-11-01', '2026-01-15', '18240', '5000000', '2025-06-01', '2025-12-01', 'offshore,export-line', '6.45', '3.4', '']
   if (example.length !== CSV_HEADERS.length) throw new Error('asset import template: example row does not match its headers')
-  const csv = CSV_HEADERS.join(',') + '\n' + example.map(csvCell).join(',') + '\n'
+  const csv = CSV_HEADERS.map((h) => csvCell(templateHeader(h, currency))).join(',') + '\n' + example.map(csvCell).join(',') + '\n'
   saveBlob(new Blob([csv], { type: 'text/csv' }), 'asset-import-template.csv')
 }
 
@@ -46,7 +53,9 @@ export function parseCSV(text) {
   if (field.length || row.length) { pushField(); pushRow() }
   const nonEmpty = rows.filter((r) => r.some((c) => c.trim() !== ''))
   if (!nonEmpty.length) return []
-  const headers = nonEmpty[0].map((h) => h.trim().toLowerCase())
+  // A trailing "(…)" is a unit for the reader, not part of the name. The
+  // server normalises headers again (case, spaces, other names for a column).
+  const headers = nonEmpty[0].map((h) => h.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase())
   return nonEmpty.slice(1).map((r) => {
     const obj = {}
     headers.forEach((h, idx) => { obj[h] = (r[idx] ?? '').trim() })

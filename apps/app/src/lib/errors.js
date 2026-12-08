@@ -69,6 +69,15 @@ export const ERROR_MESSAGES = {
   invalid_trigger_for_entity: 'That trigger does not apply to the entity you picked.',
   residual_incomplete: 'Residual risk needs both a likelihood and a consequence.',
 
+  // --- Email ---
+  email_not_configured: 'Email is not set up on this server yet. Ask an administrator to connect a mail server.',
+  email_not_delivered: 'The mail server did not accept the email. Ask an administrator to check the mail settings.',
+
+  // --- Import ---
+  unreadable_spreadsheet: 'That file could not be read as a spreadsheet. Upload an Excel (.xlsx) or CSV file.',
+  empty_spreadsheet: 'That spreadsheet has no rows under its header row.',
+  legacy_xls: 'That is an older Excel format (.xls). Open it in Excel, choose Save As, pick Excel Workbook (.xlsx), and upload that.',
+
   // --- Parts and stock ---
   insufficient_stock: 'There is not enough on hand for that issue.',
   already_consumed: 'That part has already left the store. Reverse it with a stock adjustment instead.',
