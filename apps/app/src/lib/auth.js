@@ -96,7 +96,10 @@ export async function signOut() {
 
 // --- passwords ----------------------------------------------------------------
 export async function changePassword(currentPassword, newPassword) {
-  return api.post('/auth/change-password', { currentPassword, newPassword })
+  const res = await api.post('/auth/change-password', { currentPassword, newPassword })
+  // The server signs out every other session and hands this one a new one.
+  if (res?.accessToken) setAccessToken(res.accessToken)
+  return res
 }
 
 /** Always answers ok, whether or not the address has an account. */

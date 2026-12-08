@@ -36,7 +36,12 @@ const isTest = process.env.NODE_ENV === 'test'
 const tooMany = (req: Request, res: Response) =>
   res.status(429).json({ error: 'too_many_attempts', retry_after_seconds: 15 * 60 })
 
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: isTest ? 1000 : 10, standardHeaders: true, legacyHeaders: false, handler: tooMany })
+// Only failed sign-ins count. Every successful one used to count too, and the
+// limit is per IP: an office behind one public address was locked out for 15
+// minutes by its eleventh person signing in, which is exactly what a client's
+// first day of testing looks like. Ten wrong passwords from one address in 15
+// minutes is still refused.
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: isTest ? 1000 : 10, standardHeaders: true, legacyHeaders: false, handler: tooMany, skipSuccessfulRequests: true })
 const forgotLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: isTest ? 1000 : 5, standardHeaders: true, legacyHeaders: false, handler: tooMany })
 
 async function issueSession(res: import('express').Response, user: { id: string; email: string }) {
@@ -188,7 +193,7 @@ authRouter.post('/change-password', requireAuth, async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
   const { currentPassword, newPassword } = parsed.data
 
-  const { rows } = await ownerPool.query('select password_hash from public.users where id = $1', [req.claims!.sub])
+  const { rows } = await ownerPool.query('select id, email, password_hash from public.users where id = $1', [req.claims!.sub])
   const user = rows[0]
   if (!user || !(await verifyPassword(user.password_hash, currentPassword))) {
     return res.status(401).json({ error: 'invalid_current_password' })
@@ -202,5 +207,10 @@ authRouter.post('/change-password', requireAuth, async (req, res) => {
     )
     await revokeAll(c, req.claims!.sub, 'refresh')
   })
-  res.status(200).json({ ok: true })
+  // Every other session is signed out, which is the point. This one gets a
+  // fresh session: it used to lose its refresh token with the rest and be
+  // signed out within the hour, with a newly invited user's first act being
+  // the forced password change.
+  const { accessToken } = await issueSession(res, { id: user.id, email: user.email })
+  res.status(200).json({ ok: true, accessToken })
 })

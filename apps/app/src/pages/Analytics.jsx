@@ -152,7 +152,7 @@ export default function Analytics() {
                     assets={map?.assets || []}
                     unplaced={map?.unplaced || 0}
                     colourBy={colourBy}
-                    onSelect={(a) => nav(`/assets?focus=${a.ain}`)}
+                    onSelect={(a) => nav(`/assets?id=${a.id}`)}
                   />
                 </Panel>
               </div>
@@ -263,7 +263,7 @@ export default function Analytics() {
                       <tbody>
                         {worst.map((a) => (
                           <tr key={a.id} className="row-hover" style={{ borderBottom: 'var(--bdr)', cursor: 'pointer' }}
-                            onClick={() => nav(`/assets?focus=${a.ain}`)}>
+                            onClick={() => nav(`/assets?id=${a.id}`)}>
                             <td style={{ padding: '9px 10px' }}>
                               <span style={{ fontFamily: 'var(--ff-m)', fontSize: 11, color: 'var(--b700)' }}>{a.ain}</span>
                               <span style={{ fontSize: 12.5, color: 'var(--n800)', marginLeft: 8 }}>{a.name}</span>

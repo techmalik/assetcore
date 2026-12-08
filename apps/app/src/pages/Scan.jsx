@@ -207,7 +207,7 @@ export default function Scan() {
                   )
                 })()}
                 <div style={{ padding: 14 }}>
-                  <button onClick={() => nav(`/assets?ain=${encodeURIComponent(asset.ain)}`)} className="btn btn-primary" style={{ width: '100%', height: 36, fontSize: 13 }}>
+                  <button onClick={() => nav(`/assets?id=${asset.id}`)} className="btn btn-primary" style={{ width: '100%', height: 36, fontSize: 13 }}>
                     Open in registry
                   </button>
                 </div>

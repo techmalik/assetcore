@@ -124,7 +124,7 @@ export default function AssetMapPage() {
                   unplaced={data?.unplaced || 0}
                   colourBy={colourBy}
                   height={520}
-                  onSelect={(a) => nav(`/assets?ain=${encodeURIComponent(a.ain)}`)}
+                  onSelect={(a) => nav(`/assets?id=${a.id}`)}
                 />
                 {bySite > 0 && (
                   <p style={{ fontSize: 11.5, color: 'var(--n500)', marginTop: 6, lineHeight: 1.6 }}>

@@ -345,7 +345,14 @@ export default function Defects() {
     load()
   }
 
-  const setFilter = (k, v) => setFilters((p) => ({ ...p, [k]: v }))
+  // Picking Resolved or Closed with "Still outstanding" ticked asked for
+  // defects that are both, and always showed an empty register. Choosing a
+  // finished status now unticks it.
+  const setFilter = (k, v) => setFilters((p) => {
+    const next = { ...p, [k]: v }
+    if (k === 'status' && (v === 'resolved' || v === 'closed')) next.open = false
+    return next
+  })
 
   return (
     <PageShell active="integrity" breadcrumb="Integrity / Defects">

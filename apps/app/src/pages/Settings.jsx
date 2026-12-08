@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useAuth, useCan } from '../lib/AuthContext'
+import { useAuth } from '../lib/AuthContext'
 import { getProfile, updateProfile } from '../lib/db/profile'
 import { changePassword } from '../lib/auth'
 import { updateOrg } from '../lib/db/org'
@@ -208,9 +208,8 @@ const CURRENCIES = [
 ]
 
 function CurrencyCard() {
-  const can = useCan()
-  const { org, refreshOrg } = useAuth()
-  const canEdit = can('org:manage')
+  const { org, refreshOrg, roleKey } = useAuth()
+  const canEdit = roleKey === 'owner'
   const [form, setForm] = useState({ base_currency: CURRENCY_CODE, secondary_currency: '', fx_rate: '', fx_rate_at: '' })
   const [saving, setSaving] = useState(false)
   const [ok, setOk] = useState(null)
@@ -336,9 +335,10 @@ function CurrencyCard() {
 }
 
 function OrgTab() {
-  const can = useCan()
-  const { org } = useAuth()
-  const canEdit = can('org:manage')
+  // PATCH /org is owner-only (the database refuses anyone else), so the form
+  // is too. It used to open for admins and managers, whose saves then failed.
+  const { org, roleKey } = useAuth()
+  const canEdit = roleKey === 'owner'
   const [form, setForm] = useState({ name: '', short_name: '', region: '' })
   const [saving, setSaving] = useState(false)
   const [ok, setOk]   = useState(null)
