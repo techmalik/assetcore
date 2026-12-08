@@ -91,17 +91,46 @@ pmSchedulesRouter.post('/pm-schedules', requireCap('pm:create'), async (req, res
 pmSchedulesRouter.patch('/pm-schedules/:id', requireCap('pm:update'), async (req, res) => {
   const parsed = scheduleInput.partial().safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
-  const { setSql, values } = buildSet(parsed.data, ALLOWED)
-  if (!setSql) return res.status(400).json({ error: 'empty_patch' })
+  if (!buildSet(parsed.data, ALLOWED).setSql) return res.status(400).json({ error: 'empty_patch' })
 
+  const SHUTDOWN = Symbol('shutdown')
   const row = await withOrgContext(claimsFromReq(req), async (c) => {
+    const { rows: cur } = await c.query(
+      'select asset_id, site_id, active from public.pm_schedules where id = $1', [req.params.id]
+    )
+    if (!cur[0]) return null
+    const before = cur[0]
+
+    // Moving a schedule to another asset moves it to that asset's site, the
+    // same rule the create route applies. Without it the schedule and every
+    // task it generates next stay on the old site, outside the site-scoped
+    // views of the people who look after the new asset. Clearing the asset
+    // leaves the site alone: the schedule still belongs somewhere.
+    const data: Record<string, unknown> = { ...parsed.data }
+    if ('asset_id' in data && !('site_id' in data) && typeof data.asset_id === 'string') {
+      const { rows: a } = await c.query('select site_id from public.assets where id = $1', [data.asset_id])
+      data.site_id = a[0]?.site_id ?? null
+    }
+
+    // Refused for the reason the create route gives: a schedule at a shut-down
+    // site generates nothing. Only a real move or a resume is checked, because
+    // the edit form sends every field back, and renaming or pausing a schedule
+    // whose site was shut down later must still go through.
+    const assetAfter = 'asset_id' in data ? (data.asset_id as string | null) : before.asset_id
+    const siteAfter = 'site_id' in data ? (data.site_id as string | null) : before.site_id
+    const moved = assetAfter !== before.asset_id || siteAfter !== before.site_id
+    const resumed = data.active === true && before.active === false
+    if ((moved || resumed) && await isSiteShutdown(c, siteAfter, assetAfter)) return SHUTDOWN
+
+    const { setSql, values } = buildSet(data, ALLOWED)
     const { rows } = await c.query(`update public.pm_schedules set ${setSql} where id = $1 returning id, org_id`, [req.params.id, ...values])
     if (!rows[0]) return null
     const { rows: full } = await c.query(`${SELECT} where p.id = $1`, [req.params.id])
     const schedule = full[0]
-    await auditFromReq(c, req, { action: 'pm_schedule.update', entityType: 'pm_schedule', entityId: schedule.id, after: parsed.data })
+    await auditFromReq(c, req, { action: 'pm_schedule.update', entityType: 'pm_schedule', entityId: schedule.id, after: data })
     return schedule
   })
+  if (row === SHUTDOWN) return res.status(422).json(SITE_SHUTDOWN_ERROR)
   if (!row) return res.status(404).json({ error: 'not_found' })
   res.json(row)
 })

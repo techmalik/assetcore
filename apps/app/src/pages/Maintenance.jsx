@@ -64,6 +64,14 @@ export default function Maintenance() {
   const onInspectionCounts = useCallback((c) => setInspectionCounts(c), [])
   const onComplianceCounts = useCallback((c) => setComplianceCounts(c), [])
   const [showModal, setShowModal] = useState(false)
+  // Tasks or the schedules behind them. A new schedule that is already due
+  // creates its first task at once, and the schedules list used to show only
+  // while there were no tasks, so it vanished the moment it was needed.
+  // Always starts on tasks and is saved nowhere, so a notification's link
+  // to ?id= still lands on the task it names.
+  const [view, setView] = useState('tasks')
+  const onSchedules = view === 'schedules'
+  const [editing, setEditing] = useState(null) // schedule being edited
   const [generating, setGenerating] = useState(false)
   const [assigning, setAssigning] = useState(null) // task being (re)assigned
   const [mineOnly, setMineOnly] = useState(false)
@@ -85,8 +93,9 @@ export default function Maintenance() {
     [onPM, today, globalLocationId, showCompleted],
     { initial: [], keepPrevious: true, errorFallback: 'Could not load the PM tasks.' },
   )
+  // Paused schedules are loaded too, so one can be found again and resumed.
   const lookups = useResource(
-    () => (!onPM ? Promise.resolve(null) : Promise.all([listPMSchedules(), listOrgUsers().catch(() => []), listAssets().catch(() => [])])
+    () => (!onPM ? Promise.resolve(null) : Promise.all([listPMSchedules({ activeOnly: false }), listOrgUsers().catch(() => []), listAssets().catch(() => [])])
       .then(([schedules, users, assets]) => ({ schedules, users, assets }))),
     [onPM],
     { initial: null, keepPrevious: true, errorFallback: 'Could not load the PM schedules.' },
@@ -161,14 +170,23 @@ export default function Maintenance() {
               <div style={{flex:1}}/>
               {tab === 'pm' && (
                 <>
-                  <button onClick={() => setMineOnly(m => !m)} className="filter-pill"
+                  <div role="group" aria-label="Show tasks or schedules" style={{display:'flex',gap:4}}>
+                    {[['tasks','Tasks'],['schedules','Schedules']].map(([k,label]) => (
+                      <button key={k} onClick={() => setView(k)} className="filter-pill" aria-pressed={view===k}
+                        style={{height:32,padding:'0 12px',border:`1px solid ${view===k?'var(--b300)':'var(--n200)'}`,borderRadius:99,background:view===k?'var(--b50)':'var(--n0)',fontSize:12,fontWeight:view===k?600:400,color:view===k?'var(--b700)':'var(--n600)',cursor:'pointer'}}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {/* These two filter tasks, so they mean nothing on the schedules list. */}
+                  {!onSchedules && <button onClick={() => setMineOnly(m => !m)} className="filter-pill"
                     style={{height:32,padding:'0 12px',border:`1px solid ${mineOnly?'var(--b300)':'var(--n200)'}`,borderRadius:99,background:mineOnly?'var(--b50)':'var(--n0)',fontSize:12,fontWeight:mineOnly?600:400,color:mineOnly?'var(--b700)':'var(--n600)',cursor:'pointer'}}>
                     Assigned to me
-                  </button>
-                  <button onClick={() => setShowCompleted(v => !v)} className="filter-pill" title="Maintenance completed in the last 60 days, to send its report for approval"
+                  </button>}
+                  {!onSchedules && <button onClick={() => setShowCompleted(v => !v)} className="filter-pill" title="Maintenance completed in the last 60 days, to send its report for approval"
                     style={{height:32,padding:'0 12px',border:`1px solid ${showCompleted?'var(--b300)':'var(--n200)'}`,borderRadius:99,background:showCompleted?'var(--b50)':'var(--n0)',fontSize:12,fontWeight:showCompleted?600:400,color:showCompleted?'var(--b700)':'var(--n600)',cursor:'pointer'}}>
                     Completed
-                  </button>
+                  </button>}
                   {canCreate && (
                     <button onClick={handleGenerate} disabled={generating} className="row-action" style={{height:32,padding:'0 14px',background:'var(--n0)',color:'var(--n700)',border:'1px solid var(--n200)',borderRadius:4,fontSize:13}}>
                       {generating?'Generating…':'Generate Tasks'}
@@ -201,7 +219,7 @@ export default function Maintenance() {
             {tab === 'pm' && (
               <>
                 <div className="split-primary" style={{flex:1,overflowY:'auto'}}>
-                  {overdueOnly && (
+                  {overdueOnly && !onSchedules && (
                     <div style={{display:'flex',alignItems:'center',gap:8,padding:'8px 16px',background:'var(--srb)',borderBottom:'1px solid var(--srbr)',fontSize:12,color:'var(--srt)'}}>
                       Showing overdue tasks only ({visibleTasks.length})
                       <a href="/maintenance" style={{color:'var(--srt)',textDecoration:'underline',marginLeft:'auto'}}>Clear filter</a>
@@ -211,6 +229,11 @@ export default function Maintenance() {
                     <div style={{padding:32,textAlign:'center',color:'var(--n400)',fontSize:13}}>Loading…</div>
                   ) : err ? (
                     <TableState error={err} onRetry={load} />
+                  ) : onSchedules ? (
+                    // Archive and Edit both go to routes gated on pm:update,
+                    // not pm:create: a Supervisor holds the first without the
+                    // second and was wrongly denied Archive.
+                    <SchedulesView schedules={schedules} canManage={canAssign} onEdit={setEditing} onArchive={handleArchiveSchedule} />
                   ) : showCompleted && visibleTasks.length === 0 ? (
                     <div style={{padding:32,textAlign:'center',color:'var(--n400)',fontSize:13}}>
                       No maintenance completed in the last 60 days{mineOnly ? ' on tasks assigned to you' : ''}.
@@ -221,7 +244,10 @@ export default function Maintenance() {
                     overdueOnly ? (
                       <div style={{padding:32,textAlign:'center',color:'var(--n400)',fontSize:13}}>No overdue tasks.</div>
                     ) : (
-                      <SchedulesView schedules={schedules} canManage={canCreate} onArchive={handleArchiveSchedule} />
+                      <div style={{padding:32,textAlign:'center',color:'var(--n400)',fontSize:13}}>
+                        <div>No tasks due in the next 30 days{mineOnly ? ' are assigned to you' : ''}.</div>
+                        <button onClick={() => setView('schedules')} className="btn btn-secondary" style={{height:34,padding:'0 16px',fontSize:13,marginTop:14}}>View schedules</button>
+                      </div>
                     )
                   ) : (
                     <TasksTable tasks={visibleTasks} focusId={tab === 'pm' ? deepLinkId : null} onComplete={setCompleting}
@@ -263,6 +289,11 @@ export default function Maintenance() {
         // within a week, so say which happened rather than a bare "saved".
         if (schedule?.first_task) toast.done('Schedule created', `Its first task is on the list, due ${fmtDate(schedule.first_task.due_date)}.`)
         else if (schedule) toast.done('Schedule created', `Its first task will appear a week before ${fmtDate(schedule.next_due)}.`)
+        load()
+      }}/>}
+      {editing && <ScheduleModal schedule={editing} users={users} assets={assets} onClose={() => setEditing(null)} onSaved={() => {
+        setEditing(null)
+        toast.success('Schedule updated.')
         load()
       }}/>}
       {completing && <CompleteTaskModal task={completing} onClose={() => setCompleting(null)} onDone={onTaskCompleted}/>}
