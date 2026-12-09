@@ -1,7 +1,8 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { withOrgContext } from '../db.js'
-import { claimsFromReq } from '../claims.js'
+import type { NextFunction, Request, Response } from 'express'
+import { claimsFromReq, effectiveRole } from '../claims.js'
 import { requireCap } from '../middleware/rbac.js'
 
 export const usageRouter = Router()
@@ -42,9 +43,19 @@ usageRouter.post('/usage', async (req, res) => {
   res.status(204).end()
 })
 
+// Reading usage shows what named colleagues do all day, so it is for the two
+// administrator roles only. user:manage alone is not enough: it can be granted
+// to anyone as an extra permission, and that grant is meant for inviting
+// people, not for watching them.
+function adminsOnly(req: Request, res: Response, next: NextFunction): void {
+  const role = effectiveRole(req)
+  if (role !== 'owner' && role !== 'admin') { res.status(403).json({ error: 'admins_only' }); return }
+  next()
+}
+
 const days = (v: unknown) => Math.min(Math.max(Number(v) || 30, 1), 90)
 
-usageRouter.get('/usage/summary', requireCap('user:manage'), async (req, res) => {
+usageRouter.get('/usage/summary', requireCap('user:manage'), adminsOnly, async (req, res) => {
   const n = days(req.query.days)
   const out = await withOrgContext(claimsFromReq(req), async (c) => {
     const since = `created_at >= now() - make_interval(days => $1)`
@@ -92,28 +103,67 @@ usageRouter.get('/usage/summary', requireCap('user:manage'), async (req, res) =>
   res.json({ days: n, ...out })
 })
 
-const timeline = z.object({ user_id: z.string().uuid().optional(), kind: z.enum(['page_view', 'click', 'search', 'error']).optional() })
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+// Each filter is read on its own: one that cannot be read is dropped and the
+// rest still apply, so a mistyped date does not suddenly show everything.
+const timeline = z.object({
+  user_id: z.string().uuid().optional().catch(undefined),
+  // Part of a name or email address.
+  person: z.string().min(1).max(120).optional().catch(undefined),
+  kind: z.enum(['page_view', 'click', 'search', 'error', 'change', 'sign_in']).optional().catch(undefined),
+  path: z.string().min(1).max(200).optional().catch(undefined),
+  // Part of a button's text, a search, an error message or a record's name.
+  text: z.string().min(1).max(120).optional().catch(undefined),
+  from: z.string().regex(DAY).optional().catch(undefined),
+  to: z.string().regex(DAY).optional().catch(undefined),
+})
 
-/** One person's recent activity, or everyone's, newest first. */
-usageRouter.get('/usage/events', requireCap('user:manage'), async (req, res) => {
-  const limit = Math.min(Number(req.query.limit) || 100, 200)
-  const offset = Number(req.query.offset) || 0
-  const parsed = timeline.safeParse(req.query)
-  const f = parsed.success ? parsed.data : {}
+/** Activity step by step, newest first: what people opened, searched for,
+ * pressed and were shown, together with what they changed and when they
+ * signed in. Everyone's, or narrowed to a person, a kind, a page, some text,
+ * or a range of days. */
+usageRouter.get('/usage/activity', requireCap('user:manage'), adminsOnly, async (req, res) => {
+  // The screen shows the last 500. An export asks for more, up to 5,000.
+  const limit = Math.min(Number(req.query.limit) || 500, req.query.export === '1' ? 5000 : 500)
+  const offset = Math.max(Number(req.query.offset) || 0, 0)
+  const f = timeline.parse(req.query)
   const clauses: string[] = []
   const params: unknown[] = []
-  if (f.user_id) { params.push(f.user_id); clauses.push(`e.user_id = $${params.length}`) }
-  if (f.kind) { params.push(f.kind); clauses.push(`e.kind = $${params.length}`) }
+  const add = (sql: string, value: unknown) => { params.push(value); clauses.push(sql.replaceAll('$?', `$${params.length}`)) }
+  if (f.user_id) add('x.user_id = $?', f.user_id)
+  if (f.person) add('(u.full_name ilike $? or u.email ilike $?)', `%${f.person}%`)
+  if (f.kind) add('x.kind = $?', f.kind)
+  if (f.path) add("split_part(x.path, '?', 1) = $?", f.path)
+  if (f.text) add('(x.label ilike $? or x.action ilike $? or x.entity_label ilike $?)', `%${f.text}%`)
+  if (f.from) add('x.created_at >= $?::date', f.from)
+  // `to` is a date, so it includes the whole of that day.
+  if (f.to) add("x.created_at < ($?::date + interval '1 day')", f.to)
   const where = clauses.length ? `where ${clauses.join(' and ')}` : ''
-  const rows = await withOrgContext(claimsFromReq(req), (c) =>
-    c.query(
-      `select e.id, e.kind, e.path, e.label, e.duration_ms, e.created_at, e.user_id, u.full_name, u.email
-         from public.usage_events e join public.users u on u.id = e.user_id
-         ${where}
-        order by e.created_at desc, e.id desc
+
+  const out = await withOrgContext(claimsFromReq(req), async (c) => {
+    // What a person looked at (usage_events) and what they changed
+    // (audit_log), as one list. Both are limited to this organisation by row
+    // level security. An audit entry with no actor (a failed sign-in for an
+    // unknown address, a scheduled job) belongs to nobody and is left out.
+    const from = `from (
+        select e.id, 'usage' as source, e.kind, e.path, e.label, e.duration_ms,
+               null::text as action, null::text as entity_type, null::text as entity_label, null::text as ip,
+               e.created_at, e.user_id
+          from public.usage_events e
+        union all
+        select a.id, 'audit', case when a.action like 'auth.%' then 'sign_in' else 'change' end, null, null, null,
+               a.action, a.entity_type, a.entity_label, a.ip,
+               a.created_at, a.actor_id
+          from public.audit_log a where a.actor_id is not null
+      ) x join public.users u on u.id = x.user_id`
+    const { rows } = await c.query(
+      `select x.*, u.full_name, u.email ${from} ${where}
+        order by x.created_at desc, x.id desc
         limit $${params.length + 1} offset $${params.length + 2}`,
       [...params, limit, offset]
-    ).then((r) => r.rows)
-  )
-  res.json({ rows })
+    )
+    const { rows: count } = await c.query(`select count(*)::int as count ${from} ${where}`, params)
+    return { rows, total: count[0].count }
+  })
+  res.json(out)
 })

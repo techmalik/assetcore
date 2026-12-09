@@ -165,7 +165,10 @@ Admin, Usage shows how people use the instance: pages opened and for how long,
 searches, buttons pressed and error messages shown, per named person. The
 browser reports these in batches (`POST /api/usage`), they are stored in
 `usage_events` (migration 0038), and a nightly job deletes anything older than
-90 days. Only people who can manage users can read it. Form contents are never
+90 days. Only the System Admin and Admin roles can read it, even if someone
+else was granted user management. Admin, Usage, Activity lists it step by
+step together with the audit log's changes and sign-ins, filtered by person,
+type, page, text and dates, with a CSV export. Form contents are never
 recorded; search text is. The sign-in page tells people their activity is
 recorded: tell the client's staff as well, and check whether the client's own
 policy needs their consent.

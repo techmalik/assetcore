@@ -26,13 +26,15 @@ const TABS = [
   { k: 'escalations', label: 'Escalations', cap: 'escalation:read' },
   { k: 'emails', label: 'Email Log', cap: 'user:manage' },
   { k: 'audit', label: 'Audit Log', cap: 'audit:read' },
-  { k: 'usage', label: 'Usage', cap: 'user:manage' },
+  // What named colleagues do all day: the two administrator roles only, even
+  // if someone else was granted user management. The API enforces the same.
+  { k: 'usage', label: 'Usage', cap: 'user:manage', roles: ['owner', 'admin'] },
 ]
 
 export default function Admin() {
   const can = useCan()
   const { roleKey } = useAuth()
-  const visibleTabs = TABS.filter((t) => can(t.cap))
+  const visibleTabs = TABS.filter((t) => can(t.cap) && (!t.roles || t.roles.includes(roleKey)))
   const [tab, setTab] = useState(visibleTabs[0]?.k)
 
   useEffect(() => {

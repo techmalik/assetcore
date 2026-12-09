@@ -5,6 +5,13 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Follow one person's activity.** Admin, Usage, Activity is one list of what
+  people did, newest first: pages opened, searches, buttons pressed and errors
+  shown, together with what they changed and their sign-ins from the audit
+  log. Pick anyone in the organisation, search by name, filter by type, page,
+  text and a range of days, see the last 500, and export everything that
+  matches (up to 5,000) as CSV. Usage is now for the System Admin and Admin
+  roles only, even if someone else was granted user management.
 - **Usage.** Admin, Usage shows how the app is used: people active each day,
   pages opened and the average time on each, pages nobody opened, what people
   search for, the buttons pressed most, the errors people were shown and

@@ -76,11 +76,80 @@ describe('usage', () => {
     const page = `/test-timeline-${uniqueSuffix()}`
     const now = Date.now()
     await viewer.post('/api/usage').send({ events: [{ kind: 'click', path: page, label: 'First', at: now - 20_000 }, { kind: 'click', path: page, label: 'Second', at: now - 10_000 }] })
-    const res = await owner.get(`/api/usage/events?user_id=${USERS.viewerA.id}&kind=click&limit=100`)
+    const res = await owner.get(`/api/usage/activity?user_id=${USERS.viewerA.id}&kind=click`)
     expect(res.status).toBe(200)
     const mine = res.body.rows.filter((r: { path: string }) => r.path === page).map((r: { label: string }) => r.label)
     expect(mine).toEqual(['Second', 'First'])
-    expect((await viewer.get('/api/usage/events')).status).toBe(403)
-    expect((await ownerB.get(`/api/usage/events?user_id=${USERS.viewerA.id}`)).body.rows).toEqual([])
+    expect((await viewer.get('/api/usage/activity')).status).toBe(403)
+    expect((await ownerB.get(`/api/usage/activity?user_id=${USERS.viewerA.id}`)).body.rows).toEqual([])
+  })
+
+  it('can be narrowed by name, kind, page, text and a range of days, up to 500 at a time', async () => {
+    const page = `/test-filter-${uniqueSuffix()}`
+    const now = Date.now()
+    await viewer.post('/api/usage').send({ events: [
+      { kind: 'click', path: `${page}?tab=pm`, label: 'Export CSV', at: now - 3_000 },
+      { kind: 'search', path: page, label: 'valve', at: now - 2_000 },
+      { kind: 'error', path: page, label: 'Could not save', at: now - 1_000 },
+    ] })
+    await owner.post('/api/usage').send({ events: [{ kind: 'click', path: page, label: 'Export CSV' }] })
+    const get = (query: string) => owner.get(`/api/usage/activity?path=${encodeURIComponent(page)}&${query}`).then((r) => r.body)
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' })
+
+    expect((await get('')).total).toBe(4)
+    // The page filter ignores which tab of the page it was.
+    expect((await get('kind=click')).total).toBe(2)
+    expect((await get('person=viewer-a')).total).toBe(3)
+    expect((await get('person=VIEWER-A&kind=error')).rows.map((r: { label: string }) => r.label)).toEqual(['Could not save'])
+    expect((await get('text=export')).total).toBe(2)
+    expect((await get(`from=${today}&to=${today}`)).total).toBe(4)
+    expect((await get('to=2020-01-01')).total).toBe(0)
+    expect((await get('from=not-a-date')).total).toBe(4)
+
+    for (let i = 0; i < 6; i++) {
+      await viewer.post('/api/usage').send({ events: Array.from({ length: 100 }, (_, n) => ({ kind: 'click', path: `${page}-bulk`, label: `b${i}-${n}` })) })
+    }
+    const screen = await owner.get(`/api/usage/activity?path=${encodeURIComponent(`${page}-bulk`)}&limit=5000`)
+    expect(screen.body.total).toBe(600)
+    expect(screen.body.rows).toHaveLength(500)
+    const file = await owner.get(`/api/usage/activity?path=${encodeURIComponent(`${page}-bulk`)}&limit=5000&export=1`)
+    expect(file.body.rows).toHaveLength(600)
+  })
+
+  it('puts what a person changed and their sign-ins in the same list as what they looked at', async () => {
+    const name = `Usage test site ${uniqueSuffix()}`
+    const created = await owner.post('/api/sites').send({ name, code: `U${uniqueSuffix()}`.slice(0, 8).toUpperCase(), region: 'Lagos' })
+    expect(created.status).toBe(201)
+    await owner.post('/api/usage').send({ events: [{ kind: 'click', path: '/admin', label: `Add ${name}` }] })
+
+    const both = await owner.get(`/api/usage/activity?user_id=${USERS.ownerA.id}&text=${encodeURIComponent(name)}`)
+    const kinds = both.body.rows.map((r: { kind: string; source: string }) => `${r.source}:${r.kind}`).sort()
+    expect(kinds).toEqual(['audit:change', 'usage:click'])
+    expect(both.body.rows.find((r: { source: string }) => r.source === 'audit')).toMatchObject({ action: 'site.create', entity_type: 'site', entity_label: name })
+
+    const signIns = await owner.get(`/api/usage/activity?user_id=${USERS.ownerA.id}&kind=sign_in`)
+    expect(signIns.body.total).toBeGreaterThan(0)
+    expect(signIns.body.rows.every((r: { action: string }) => r.action.startsWith('auth.'))).toBe(true)
+    // Another organisation sees neither half.
+    expect((await ownerB.get(`/api/usage/activity?text=${encodeURIComponent(name)}`)).body.total).toBe(0)
+  })
+
+  it('is for the two administrator roles only, even if user management was granted to someone else', async () => {
+    await withClient((c) => c.query("update public.memberships set extra_caps = array['user:manage'] where user_id = $1", [USERS.opsManagerA.id]))
+    try {
+      const manager = await apiAs(USERS.opsManagerA.email)
+      // The grant works for what it is meant for...
+      expect((await manager.get('/api/org/members')).status).toBe(200)
+      // ...but not for watching colleagues.
+      for (const url of ['/api/usage/summary', '/api/usage/activity']) {
+        const res = await manager.get(url)
+        expect(res.status).toBe(403)
+        expect(res.body.error).toBe('admins_only')
+      }
+      // Their own activity is still recorded.
+      expect((await manager.post('/api/usage').send({ events: [{ kind: 'click', path: '/x', label: 'Y' }] })).status).toBe(204)
+    } finally {
+      await withClient((c) => c.query("update public.memberships set extra_caps = '{}' where user_id = $1", [USERS.opsManagerA.id]))
+    }
   })
 })

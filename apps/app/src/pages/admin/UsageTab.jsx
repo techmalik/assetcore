@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { usageSummary, usageEvents } from '../../lib/db/usage.js'
+import { usageSummary } from '../../lib/db/usage.js'
 import { ROUTES } from '../../routes'
 import { ROLE_LABELS } from '../../lib/rbac.js'
 import { useResource } from '../../lib/useResource'
 import TableState from '../../components/TableState.jsx'
-import Modal from '../../components/Modal.jsx'
+import UsageActivity from './UsageActivity.jsx'
+import { pageName, timeSpent } from './usageText.js'
 
 // ── Usage Tab ─────────────────────────────────────────────────────────────────
 // How the app is used, for improving it: which pages are opened and for how
@@ -12,28 +13,9 @@ import Modal from '../../components/Modal.jsx'
 // press and where they are shown errors. The audit log beside it records what
 // was changed; this records what was looked at.
 
-const PAGE_NAMES = Object.fromEntries(ROUTES.map((r) => [r.path, r.label]))
-const EXTRA_NAMES = { '/settings': 'Settings', '/onboarding': 'Setup wizard', '/defects': 'Defects', '/risks': 'Risks', '/inspections': 'Inspections' }
-
-/** "/maintenance?tab=pm" reads as "Maintenance · pm". */
-function pageName(path) {
-  const [base, query] = String(path).split('?')
-  const name = PAGE_NAMES[base] || EXTRA_NAMES[base] || base
-  const tab = query ? new URLSearchParams(query).get('tab') : null
-  return tab ? `${name} · ${tab}` : name
-}
-
 function when(ts) {
   return ts ? new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
 }
-
-function timeSpent(seconds) {
-  if (seconds == null) return ''
-  if (seconds < 60) return `${seconds}s`
-  return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`
-}
-
-const KIND = { page_view: 'Opened', click: 'Pressed', search: 'Searched for', error: 'Was shown' }
 
 const th = { padding: '8px 12px', textAlign: 'left', fontSize: 10, fontWeight: 600, letterSpacing: '.05em', textTransform: 'uppercase', color: 'var(--n500)', borderBottom: 'var(--bdr)', whiteSpace: 'nowrap' }
 const td = { padding: '8px 12px', fontSize: 12, color: 'var(--n800)', borderBottom: 'var(--bdr)', verticalAlign: 'top' }
@@ -78,41 +60,12 @@ function DailyBars({ daily }) {
   )
 }
 
-/** One person's recent activity, newest first. */
-function PersonTimeline({ person, onClose }) {
-  const { data, loading, error, reload } = useResource(
-    () => usageEvents({ user_id: person.user_id, limit: 200 }), [person.user_id],
-    { initial: { rows: [] }, errorFallback: 'Could not load this person\'s activity.' },
-  )
-  return (
-    <Modal title={person.full_name || person.email} width={620} onClose={onClose}
-      footer={<button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>}>
-      <p style={{ fontSize: 12, color: 'var(--n500)', marginBottom: 10 }}>The last 200 things this person did, newest first.</p>
-      <TableState loading={loading} error={error} onRetry={reload} isEmpty={data.rows.length === 0} empty={<Nothing>Nothing recorded yet.</Nothing>}>
-        <div style={{ maxHeight: 420, overflowY: 'auto', border: 'var(--bdr)', borderRadius: 4 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <tbody>
-              {data.rows.map((e) => (
-                <tr key={e.id}>
-                  <td style={{ ...td, fontFamily: 'var(--ff-m)', fontSize: 11, color: 'var(--n500)', whiteSpace: 'nowrap' }}>{when(e.created_at)}</td>
-                  <td style={{ ...td, color: e.kind === 'error' ? 'var(--srt)' : 'var(--n800)' }}>
-                    {KIND[e.kind]} {e.kind === 'page_view' ? <strong style={{ fontWeight: 500 }}>{pageName(e.path)}</strong> : <>“{e.label}”</>}
-                    {e.kind === 'page_view' && e.duration_ms != null && <span style={{ color: 'var(--n500)' }}> for {timeSpent(Math.round(e.duration_ms / 1000))}</span>}
-                    {e.kind !== 'page_view' && <span style={{ color: 'var(--n500)' }}> on {pageName(e.path)}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </TableState>
-    </Modal>
-  )
-}
-
 export default function UsageTab() {
   const [days, setDays] = useState(30)
-  const [person, setPerson] = useState(null)
+  // Overview: totals. Activity: what each person did, step by step.
+  const [view, setView] = useState('overview')
+  const [follow, setFollow] = useState(null)
+  const openPerson = (p) => { setFollow({ user_id: p.user_id }); setView('activity') }
   const { data, loading, error, reload } = useResource(
     () => usageSummary(days), [days],
     { initial: null, keepPrevious: true, errorFallback: 'Could not load usage.' },
@@ -121,11 +74,30 @@ export default function UsageTab() {
   const opened = new Set((s?.pages || []).map((p) => p.path.split('?')[0]))
   const unopened = ROUTES.filter((r) => !r.soon && !opened.has(r.path))
 
+  const strip = (
+    <div className="tab-strip" style={{ padding: '12px 24px 0', borderBottom: 'var(--bdr)', background: 'var(--n0)', flexShrink: 0, display: 'flex', gap: 0 }}>
+      {[['overview', 'Overview'], ['activity', 'Activity']].map(([k, label]) => (
+        <button key={k} className={`tab-btn${view === k ? ' active' : ''}`} onClick={() => { if (k === 'activity') setFollow(null); setView(k) }}>{label}</button>
+      ))}
+    </div>
+  )
+
+  if (view === 'activity') {
+    return (
+      <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        {strip}
+        <UsageActivity key={follow?.user_id || 'all'} initial={follow || {}} />
+      </div>
+    )
+  }
+
   return (
+    <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+    {strip}
     <div style={{ flex: 1, overflowY: 'auto', background: 'var(--n50)' }}>
       <div style={{ padding: '12px 24px', borderBottom: 'var(--bdr)', background: 'var(--n0)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ fontSize: 12, color: 'var(--n500)', flex: 1, minWidth: 220 }}>
-          How people use AssetCore: pages opened, searches, buttons pressed and errors shown. Kept for 90 days. What was changed is in the Audit Log.
+          How people use AssetCore: pages opened, searches, buttons pressed and errors shown. Kept for 90 days. Only a System Admin or Admin can see this.
         </div>
         <select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period"
           style={{ height: 30, fontSize: 12, padding: '0 8px', border: '1px solid var(--n200)', borderRadius: 3, background: 'var(--n0)', color: 'var(--n700)' }}>
@@ -210,13 +182,13 @@ export default function UsageTab() {
                 <div className="table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr style={{ background: 'var(--n50)' }}><th style={th}>Person</th><th style={th}>Role</th><th style={thNum}>Last active</th><th style={thNum}>Days active</th><th style={thNum}>Pages opened</th><th style={thNum}>Errors shown</th><th style={th} /></tr></thead>
                   <tbody>{s.people.map((p) => (
-                    <tr key={p.user_id} onClick={() => setPerson(p)} style={{ cursor: 'pointer' }}>
+                    <tr key={p.user_id} onClick={() => openPerson(p)} style={{ cursor: 'pointer' }}>
                       <td style={td}><div style={{ fontWeight: 500 }}>{p.full_name || p.email}</div>{p.full_name && <div style={{ fontSize: 11, color: 'var(--n500)' }}>{p.email}</div>}</td>
                       <td style={{ ...td, color: 'var(--n600)' }}>{ROLE_LABELS[p.role_key] || p.role_key || ''}</td>
                       <td style={num}>{when(p.last_seen)}</td><td style={num}>{p.days_active}</td><td style={num}>{p.page_views}</td>
                       <td style={{ ...num, color: p.errors ? 'var(--srt)' : 'var(--n400)' }}>{p.errors}</td>
                       <td style={{ ...td, textAlign: 'right' }}>
-                        <button type="button" onClick={(e) => { e.stopPropagation(); setPerson(p) }} style={{ height: 24, padding: '0 8px', border: '1px solid var(--n200)', borderRadius: 3, background: 'var(--n0)', fontSize: 11, color: 'var(--n600)', cursor: 'pointer' }}>Activity</button>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); openPerson(p) }} style={{ height: 24, padding: '0 8px', border: '1px solid var(--n200)', borderRadius: 3, background: 'var(--n0)', fontSize: 11, color: 'var(--n600)', cursor: 'pointer' }}>Activity</button>
                       </td>
                     </tr>
                   ))}</tbody>
@@ -226,7 +198,7 @@ export default function UsageTab() {
           </div>
         )}
       </TableState>
-      {person && <PersonTimeline person={person} onClose={() => setPerson(null)} />}
+    </div>
     </div>
   )
 }
