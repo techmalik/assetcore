@@ -137,11 +137,42 @@ describe('asset import', () => {
     expect(again.body.results[0]).toMatchObject({ status: 'skipped', message: 'AIN already in the register' })
   })
 
-  it('only lets someone who manages the organisation create the missing names', async () => {
+  it('lets anyone who may import create the missing names, without being an administrator', async () => {
     const s = uniqueSuffix()
-    const sup = await apiAs(USERS.fieldTechA1.email)
-    const res = await sup.post('/api/assets/import').send({ rows: [{ ain: `NOPE-${s}`, name: 'x', category: `New ${s}` }], create_missing: true })
-    expect(res.status).toBe(403)
+    await withClient((c) => c.query("update public.memberships set extra_caps = array['asset:create'] where user_id = $1", [USERS.viewerA.id]))
+    try {
+      const importer = await apiAs(USERS.viewerA.email)
+      const rows = [{ ain: `IMP-${s}`, name: 'Pump', category: `Cat ${s}`, location: `Loc ${s}`, site: `Site ${s}` }]
+      const check = await importer.post('/api/assets/import').send({ rows, dry_run: true })
+      expect(check.body.can_create_missing).toBe(true)
+      expect(check.body.summary).toMatchObject({ created: 0, errors: 1 })
+      const real = await importer.post('/api/assets/import').send({ rows, create_missing: true })
+      expect(real.status).toBe(200)
+      expect(real.body.summary).toMatchObject({ created: 1, errors: 0 })
+      expect(real.body.created_references).toEqual({ categories: 1, locations: 1, sites: 1 })
+      // Each new name is on the audit trail against the person who imported.
+      const audited = await withClient(async (c) => (await c.query(
+        "select action from public.audit_log where actor_id = $1 and after->>'via' = 'asset import' and after->>'name' like $2 order by action", [USERS.viewerA.id, `% ${s}`])).rows)
+      expect(audited.map((r) => r.action)).toEqual(['category.create', 'location.create', 'site.create'])
+    } finally {
+      await withClient((c) => c.query("update public.memberships set extra_caps = '{}' where user_id = $1", [USERS.viewerA.id]))
+    }
+  })
+
+  it('does not let someone limited to certain sites create names outside that limit', async () => {
+    const s = uniqueSuffix()
+    await withClient((c) => c.query("update public.memberships set extra_caps = array['asset:create'] where user_id = $1", [USERS.fieldTechA1.id]))
+    try {
+      const limited = await apiAs(USERS.fieldTechA1.email)
+      const rows = [{ ain: `NOPE-${s}`, name: 'x', category: `New ${s}` }]
+      const check = await limited.post('/api/assets/import').send({ rows, dry_run: true })
+      expect(check.body.can_create_missing).toBe(false)
+      const res = await limited.post('/api/assets/import').send({ rows, create_missing: true })
+      expect(res.status).toBe(403)
+      expect(res.body.error).toBe('site_limited_cannot_create')
+    } finally {
+      await withClient((c) => c.query("update public.memberships set extra_caps = '{}' where user_id = $1", [USERS.fieldTechA1.id]))
+    }
   })
 })
 

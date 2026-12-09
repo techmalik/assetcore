@@ -5,6 +5,12 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Import creates the names a file needs, for anyone who can import.** The
+  import could already create missing locations, sites and categories, but
+  only for System Admin, Admin and Manager; everyone else was told to ask an
+  administrator. Now anyone who may import sees the missing names listed with
+  a tick box, "Create these for me, then import". Each one is audited against
+  the person who imported. People limited to certain sites still cannot.
 - **Follow one person's activity.** Admin, Usage, Activity is one list of what
   people did, newest first: pages opened, searches, buttons pressed and errors
   shown, together with what they changed and their sign-ins from the audit

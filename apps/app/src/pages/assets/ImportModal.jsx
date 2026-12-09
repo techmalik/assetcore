@@ -3,7 +3,7 @@ import { importAssets, readImportWorkbook } from '../../lib/db/assets'
 import { useToast } from '../../lib/ToastContext'
 import { errorText } from '../../lib/errors'
 import { csvCell, downloadTemplate, parseCSV } from '../../lib/csv'
-import { useAuth, useCan } from '../../lib/AuthContext.jsx'
+import { useAuth } from '../../lib/AuthContext.jsx'
 import { CURRENCY_CODE } from '../../lib/money.jsx'
 import Modal from '../../components/Modal.jsx'
 import { FormError } from '../../components/form.jsx'
@@ -63,10 +63,12 @@ function downloadRowsToFix(fileName, rows, results) {
 // or a repeated tag is found out before it is half in the system.
 export function ImportModal({ onClose, onDone }) {
   const toast = useToast()
-  const can = useCan()
   const { org } = useAuth()
   const currency = org?.base_currency || CURRENCY_CODE
-  const canManageOrg = can('org:manage')
+  // Whether this person may have missing names created for them. The server
+  // says so with the first check of the file: anyone who can import may,
+  // unless their account is limited to certain sites.
+  const [mayCreate, setMayCreate] = useState(false)
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const [fileName, setFileName] = useState('')
@@ -80,7 +82,9 @@ export function ImportModal({ onClose, onDone }) {
   async function runPreview(fileRows, withMissing) {
     const p = await importAssets(fileRows, { dryRun: true, createMissing: withMissing })
     setPreview(p)
+    setMayCreate(p.can_create_missing === true)
     setOnlyProblems(p.summary.errors + p.summary.skipped > 0)
+    return p
   }
 
   async function onFile(e) {
@@ -92,9 +96,13 @@ export function ImportModal({ onClose, onDone }) {
       else fileRows = parseCSV(await file.text())
       if (!fileRows.length) { setErr('No data rows found. Make sure the first row is the header row.'); return }
       setRows(fileRows)
-      // The preview assumes the missing names will be created when the user
-      // is allowed to create them: that is what the tick box starts on.
-      await runPreview(fileRows, canManageOrg)
+      // Check the file as it stands; then, if it uses names that are not set
+      // up and this person may create them, show what importing would do
+      // with them created: that is what the tick box starts on.
+      const first = await runPreview(fileRows, false)
+      const m = first.missing
+      setCreateMissing(true)
+      if (first.can_create_missing && m.locations.length + m.sites.length + m.categories.length > 0) await runPreview(fileRows, true)
     } catch (ex) { setErr(errorText(ex, 'That file could not be read.')) }
     finally { setBusy(''); if (fileRef.current) fileRef.current.value = '' }
   }
@@ -110,7 +118,7 @@ export function ImportModal({ onClose, onDone }) {
   async function runImport() {
     setBusy('Importing…'); setErr('')
     try {
-      const imported = await importAssets(rows, { createMissing: canManageOrg && createMissing })
+      const imported = await importAssets(rows, { createMissing: mayCreate && createMissing })
       setResult(imported); setPreview(null); setOnlyProblems(imported.summary.errors + imported.summary.skipped > 0)
       const { created, skipped, errors } = imported.summary
       const tail = `${plural(created, 'asset')} imported${skipped ? `, ${skipped} skipped` : ''}`
@@ -170,7 +178,7 @@ export function ImportModal({ onClose, onDone }) {
           </p>
           <ul style={{ fontSize: 12, color: 'var(--n500)', margin: '0 0 14px 18px', lineHeight: 1.7 }}>
             <li>Each row needs an <strong>AIN</strong> (the asset tag) and a <strong>name</strong>. An AIN already in the register is skipped, never overwritten.</li>
-            <li>Category, location and site are matched by name or code.{canManageOrg ? ' Any that do not exist yet can be created for you.' : ' They must already exist; ask an administrator to add any that are missing.'}</li>
+            <li>Category, location and site are matched by name or code. Any that do not exist yet are listed before anything is saved, and can be created for you.</li>
             <li>Dates can be written as 2026-03-31 or 31/03/2026, or left as Excel dates.</li>
             <li>Maintenance dates are optional. Add them to have the asset’s servicing tracked from day one.</li>
           </ul>
@@ -212,7 +220,8 @@ export function ImportModal({ onClose, onDone }) {
                   {missing.locations.length > 0 && <div>Locations: {missing.locations.join(', ')}</div>}
                   {missing.sites.length > 0 && <div>Sites: {missing.sites.map(siteLabel).join(', ')}</div>}
                   {missing.categories.length > 0 && <div>Categories: {missing.categories.join(', ')}</div>}
-                  {!canManageOrg && <div style={{ marginTop: 4 }}>Rows using them cannot be imported. Ask an administrator to add them under Admin, then upload the file again.</div>}
+                  {!mayCreate && <div style={{ marginTop: 4 }}>Rows using them cannot be imported. Your account is limited to certain sites, so it cannot add these: ask an administrator to add them under Admin, then upload the file again.</div>}
+                  {mayCreate && <div style={{ marginTop: 4 }}>Rows using them will not be imported unless you tick the box below.</div>}
                 </>
               ) : (
                 <>
@@ -222,10 +231,10 @@ export function ImportModal({ onClose, onDone }) {
                   {names.categories.length > 0 && <div>{plural(names.categories.length, 'category', 'categories')}: {names.categories.join(', ')}</div>}
                 </>
               )}
-              {canManageOrg && (
+              {mayCreate && (
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, cursor: 'pointer' }}>
                   <input type="checkbox" checked={createMissing} disabled={!!busy} onChange={(e) => toggleCreateMissing(e.target.checked)} />
-                  Create the missing locations, sites and categories for me
+                  Create these for me, then import
                 </label>
               )}
             </div>

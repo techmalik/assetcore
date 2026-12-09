@@ -321,21 +321,32 @@ coreRouter.post('/assets/import/read', requireCap('asset:create'), (req, res, ne
 
 // dry_run answers what an import would do and keeps nothing, which is how the
 // screen shows a preview before anything is written. create_missing adds the
-// categories, locations and sites the file names but the org lacks; that is
-// org:manage work, so it is refused to a caller who could not add them by hand.
+// categories, locations and sites the file names but the org lacks. Anyone who
+// may import may ask for that: a register arrives with the client's own plant
+// and category names, and sending the importer to find an administrator for
+// each one kept whole files out (110 rows, none importable). The names are
+// listed on the preview before anything is written, and each one is audited
+// as created "via asset import". The one exception is a person limited to
+// certain sites: a site they create would be outside their own limit, so
+// their rows would be refused anyway.
 coreRouter.post('/assets/import', requireCap('asset:create'), async (req, res) => {
   const rows = Array.isArray(req.body?.rows) ? req.body.rows : null
   if (!rows) return res.status(400).json({ error: 'invalid_request' })
   if (rows.length > MAX_IMPORT_ROWS) return res.status(400).json({ error: 'too_many_rows', max: MAX_IMPORT_ROWS })
   const dryRun = req.body.dry_run === true
   const createMissing = req.body.create_missing === true
-  if (createMissing && !hasCap(req, 'org:manage')) return res.status(403).json({ error: 'forbidden', capability: 'org:manage' })
 
-  const outcome = await withOrgContext(claimsFromReq(req), (c) =>
-    importAssets(c, rows, { userId: req.claims!.sub, orgId: req.claims!.org_id!, ip: req.ip ?? null }, { dryRun, createMissing })
-  )
+  const outcome = await withOrgContext(claimsFromReq(req), async (c) => {
+    const { rows: scope } = await c.query('select current_site_ids() is null as everywhere')
+    const mayCreate = hasCap(req, 'org:manage') || scope[0].everywhere === true
+    if (createMissing && !mayCreate) return null
+    const done = await importAssets(c, rows, { userId: req.claims!.sub, orgId: req.claims!.org_id!, ip: req.ip ?? null }, { dryRun, createMissing })
+    return { ...done, mayCreate }
+  })
+  if (!outcome) return res.status(403).json({ error: 'site_limited_cannot_create' })
   res.json({
     dry_run: dryRun,
+    can_create_missing: outcome.mayCreate,
     summary: importSummary(outcome.results),
     results: outcome.results,
     missing: outcome.missing,
