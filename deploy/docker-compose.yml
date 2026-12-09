@@ -63,6 +63,9 @@ services:
       - '443:443'
     volumes:
       - /etc/letsencrypt:/etc/nginx/certs:ro
+      # certbot's webroot, for issuing and renewing the certificate while
+      # nginx keeps running (nginx.conf serves /.well-known/acme-challenge/).
+      - /var/www/certbot:/var/www/certbot:ro
 
 volumes:
   assetcore_pgdata:
