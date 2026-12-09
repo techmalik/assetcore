@@ -35,6 +35,7 @@ import { webhooksRouter } from './webhooks.js'
 
 import { filesRouter } from '../files.js'
 import { requireAuth } from '../middleware/requireAuth.js'
+import { perPersonLimit } from '../middleware/automation.js'
 import { requireOrg } from '../middleware/requireOrg.js'
 import { requireActiveMembership } from '../middleware/requireActiveMembership.js'
 
@@ -55,6 +56,8 @@ apiRouter.use(webhooksRouter)
 // router a request passed re-ran it, membership query included (about 28
 // times for a write to the last router). Routers add only requireCap.
 apiRouter.use(requireAuth, requireOrg, requireActiveMembership)
+// After sign-in is checked, so the count is per person.
+apiRouter.use(perPersonLimit)
 
 apiRouter.use(sitesRouter)
 apiRouter.use(locationsRouter)

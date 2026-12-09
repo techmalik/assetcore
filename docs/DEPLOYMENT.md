@@ -159,6 +159,38 @@ SMTP_PASS=
 SMTP_FROM=AssetCore <no-reply@client.example>
 ```
 
+## Keeping crawlers and automated tools out
+
+AssetCore is a private application, and each instance is set up to turn away
+tools that try to index, copy or read it automatically:
+
+- **Asked to stay out.** `/robots.txt` disallows everything, for every crawler
+  and by name for the AI and data-collection ones. Every page and API answer
+  carries `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet,
+  noimageindex, noai, noimageai`, and the pages carry the same as a meta tag.
+- **Refused.** nginx answers 403 to AI crawlers, site copiers, scripted
+  browsers and bare HTTP libraries asking for pages (`deploy/nginx/nginx.conf`,
+  the `$automated_client` map). The API refuses the crawlers and scripted
+  browsers itself (`apps/api/src/middleware/automation.ts`) but not plain HTTP
+  clients, which integrations and the mail service's delivery reports are.
+- **Scripted browsers.** On a live instance the app shows a notice instead of
+  loading in a browser that reports it is driven by a script
+  (Selenium, Puppeteer, Playwright). Local development is not affected.
+- **Slowed down.** One signed-in person may make `RATE_LIMIT_PER_USER`
+  requests in five minutes (default 600; a page costs about ten). nginx also
+  has a per-address flood guard set far higher, since an office shares one
+  address.
+
+What this does not do: someone given an account, using an ordinary browser,
+can still read and screenshot what their role shows them. That is controlled
+by who is invited, and the audit log records each sign-in with its address
+and browser. A tool that lies about what it is passes the name checks; the
+request limit still applies to it.
+
+If a monitoring tool or an integration is refused, its user agent matches one
+of the two lists: remove that name from the list rather than switching the
+check off.
+
 ### Email log and delivery reports
 
 Every email the server sends is kept in Admin, Email Log (migration 0037): who

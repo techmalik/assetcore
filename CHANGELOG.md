@@ -5,6 +5,13 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Crawlers and automated tools are kept out.** Every crawler is asked not to
+  index, archive or train on the app (`robots.txt`, `X-Robots-Tag`, meta tag).
+  AI crawlers, site copiers and scripted browsers are refused by nginx and by
+  the API; a browser driven by a script gets a notice instead of the app on a
+  live instance. One person is limited to 600 requests in five minutes
+  (`RATE_LIMIT_PER_USER`). See docs/DEPLOYMENT.md, "Keeping crawlers and
+  automated tools out".
 - **The licence notice no longer covers the top bar.** It sits above the
   search box, the bell and the menu, and the page starts below it, on phones
   too.

@@ -27,3 +27,4 @@
 | 23 | Add Resend tracking | Done. `RESEND_API_KEY` sends through Resend's API; signed reports at `/api/webhooks/resend` move the email log. Tested with simulated signed reports only: no Resend account was available. |
 | 24 | Setup wizard stuck on "That name is already in use" and returns to onboarding | Done. Existing sites and categories are accepted; the app re-reads the organisation before leaving the wizard. Covered by `Onboarding.test.jsx`. |
 | 25 | Licence banner covers the search bar and other items; put it above them | Done. The banner reserves its own height; seen in the browser at desktop and phone width. |
+| 26 | Protect the app from agents, LLM crawlers and site tools: block automated tools (4) and tell crawlers to stay out (5) | Done, except the bot check on sign-in, which needs a Cloudflare account. robots.txt, no-index headers, crawler and scripted-browser refusal in nginx and the API, per-person request limit. |

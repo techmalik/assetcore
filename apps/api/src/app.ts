@@ -7,6 +7,7 @@ import { pinoHttp } from 'pino-http'
 import { config, isDev } from './config.js'
 import { logger } from './logger.js'
 import { apiRouter } from './routes/index.js'
+import { keepAutomationOut } from './middleware/automation.js'
 
 // Express app construction, split from index.ts's listen()/startJobs() so
 // tests can drive it with supertest without binding a real port or
@@ -45,7 +46,7 @@ app.use(pinoHttp({ logger }))
 
 // Before the routes, so every audit row can name the caller's address and browser.
 app.use(rememberRequest)
-app.use('/api', apiRouter)
+app.use('/api', keepAutomationOut, apiRouter)
 
 app.use((req, res) => {
   res.status(404).json({ error: 'not_found' })

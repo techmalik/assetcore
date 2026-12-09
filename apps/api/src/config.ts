@@ -37,6 +37,9 @@ const schema = z.object({
   // in Resend for /api/webhooks/resend.
   RESEND_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
   RESEND_WEBHOOK_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  // How many requests one signed-in person may make in five minutes before
+  // the API answers 429. See middleware/automation.ts.
+  RATE_LIMIT_PER_USER: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().default(600)),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 })
 

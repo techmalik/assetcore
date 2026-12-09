@@ -70,6 +70,9 @@ export const ERROR_MESSAGES = {
   invalid_trigger_for_entity: 'That trigger does not apply to the entity you picked.',
   residual_incomplete: 'Residual risk needs both a likelihood and a consequence.',
 
+  too_many_requests: 'You are doing that very quickly. Wait a few minutes and try again.',
+  automated_client: 'Automated tools are not allowed to use AssetCore.',
+
   // --- Email ---
   email_not_configured: 'Email is not set up on this server yet. Ask an administrator to connect a mail server.',
   invite_already_accepted: 'This person has already chosen a password, so there is no invitation left to send.',

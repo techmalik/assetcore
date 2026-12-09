@@ -35,6 +35,9 @@ export default defineConfig({
       SMTP_HOST: '',
       SENDGRID_WEBHOOK_PUBLIC_KEY: '',
       RESEND_API_KEY: '',
+      // Low enough for a test to reach; the suite signs in as many people, and
+      // only the dedicated test spends one person's allowance.
+      RATE_LIMIT_PER_USER: '100000',
       RESEND_WEBHOOK_SECRET: '',
     },
   },

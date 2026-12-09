@@ -10,6 +10,16 @@ import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/500.css'
 import '@assetcore/ui/index.css'
 
+// A browser driven by a script (Selenium, Puppeteer, Playwright) says so in
+// navigator.webdriver. AssetCore is a private application, so on a live
+// instance such a browser gets a notice instead of the app. Local development
+// is left alone: the project's own browser tests are scripted browsers.
+const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+if (import.meta.env.PROD && !local && navigator.webdriver) {
+  document.getElementById('root').textContent = 'Automated browsers are not allowed to use AssetCore.'
+  throw new Error('automated browser refused')
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
