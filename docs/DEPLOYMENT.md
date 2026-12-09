@@ -243,32 +243,35 @@ an acceptable one for a small instance whose admin onboards everyone by hand —
 it is not acceptable where users reset their own passwords, since the
 self-service flow has nowhere to show a link.
 
-## Appendix: what the automated VPS deploy does (and its migration lag)
+## Appendix: our hosted VPS (myassetcore.com)
 
-`.github/workflows/deploy.yml` SSHes into the production VPS on every push to
-`main` and runs `/opt/assetcore/deploy/deploy.sh`. That script lives on the
-server, not in this repo. Two behaviours of it are worth knowing before you
-rely on a push to land a schema or data change:
+`.github/workflows/deploy.yml` SSHes into the VPS as `deploy` once the `check`
+workflow passes on `main` (or on `workflow_dispatch`) and runs
+`/opt/assetcore/deploy/deploy.sh`, which is `deploy/deploy.sh` in this repo.
+It resets the checkout to `origin/main`, runs `npm ci` and the three builds,
+rebuilds the images, migrates, then restarts the stack. Unlike a client
+install it builds on the box, because the VPS has internet access.
 
-- **Migrations run one deploy behind.** The script applies migrations with
-  `docker compose run --rm api node /repo/scripts/migrate.mjs` *before* it
-  rebuilds the images. `db/` is baked into the `api` image at build time, so
-  that run sees the migration set from the **previously built** image, not the
-  commit being deployed. A migration added in commit N is therefore applied by
-  the deploy of commit N+1. Verified in the 2026-08-04 run: it applied
-  `0015`–`0018` (shipped 2026-08-02) while `0019` sat in the checkout.
-- **A re-run on an unchanged HEAD is a no-op.** The script exits early with
-  "No new commits and TLS config already in place. Nothing to do." — so
-  `workflow_dispatch` cannot be used to force a pending migration through.
-  Only a new commit on `main` will do it.
+Images are rebuilt **before** migrating: `db/` is baked into the `api` image,
+so migrating first would apply the previous image's migrations and leave this
+commit's for the next deploy (which is what the pre-2026-12 script did).
 
-If a migration must land with its own deploy, run it directly on the server
-after the deploy finishes (the freshly built image contains it by then):
+Setting up a new VPS (Ubuntu, 2 GB swap on a 1 vCPU box):
 
-```
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env.deploy \
-  run --rm api node /repo/scripts/migrate.mjs
-```
-
-Fixing this properly means reordering `deploy.sh` on the VPS to rebuild the
-`api` image before running migrations.
+1. As root: install Docker, Node 20, git and certbot; open 22, 80 and 443 in
+   `ufw`; create a `deploy` user in the `docker` group; create
+   `/opt/assetcore` (owned by `deploy`) and `/var/www/certbot`.
+2. As `deploy`: clone the repo into `/opt/assetcore`, then write
+   `deploy/.env.deploy` and `deploy/instance.config.json` as in section 2
+   above (`APP_ORIGIN=https://myassetcore.com`).
+3. nginx will not start without a certificate. Until DNS points at the box,
+   put a self-signed pair at `/etc/letsencrypt/live/myassetcore.com/`
+   (`fullchain.pem`, `privkey.pem`).
+4. Run `deploy/deploy.sh`, then rotate the `assetcore_app` password and
+   provision (sections 5 and 6), then `docker compose ... up -d`.
+5. Once the A records for `myassetcore.com` and `www` point at the box,
+   delete the self-signed directory and issue the real certificate:
+   `certbot certonly --webroot -w /var/www/certbot -d myassetcore.com -d www.myassetcore.com --deploy-hook "docker exec assetcore-nginx-1 nginx -s reload"`.
+   certbot's timer renews it through the same webroot.
+6. In GitHub, set the `VPS_HOST`, `VPS_USER` (`deploy`) and `VPS_SSH_KEY`
+   secrets to the box and a key in `deploy`'s `authorized_keys`.
