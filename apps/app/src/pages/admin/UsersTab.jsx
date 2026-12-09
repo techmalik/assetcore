@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { listSites } from '../../lib/db/sites.js'
 import { listLocations } from '../../lib/db/locations.js'
-import { listOrgMembers, inviteOrgMember, updateOrgMemberRole, updateOrgMemberAccess, setOrgMemberStatus, resetOrgMemberPassword } from '../../lib/db/orgMembers.js'
+import { listOrgMembers, inviteOrgMember, updateOrgMemberRole, updateOrgMemberAccess, setOrgMemberStatus, resetOrgMemberPassword, resendOrgMemberInvite } from '../../lib/db/orgMembers.js'
 import { useAuth, initialsOf, useCan } from '../../lib/AuthContext.jsx'
 // The permissions matrix shows what each ROLE grants, before any per-user
 // grant, so it calls the role-only check directly rather than useCan().
@@ -14,6 +14,7 @@ import { useResource } from '../../lib/useResource'
 import Modal from '../../components/Modal.jsx'
 import { Field, FormError, useForm } from '../../components/form.jsx'
 import TableState from '../../components/TableState.jsx'
+import EmailStatusBadge from '../../components/EmailStatusBadge.jsx'
 
 // ── Users Tab ──────────────────────────────────────────────────────────────
 
@@ -83,6 +84,12 @@ function PermissionsMatrix() {
       )}
     </div>
   )
+}
+
+// When the invitation email last moved: opened beats delivered beats sent.
+function emailWhen(e) {
+  const at = e.opened_at || e.delivered_at || e.created_at
+  return at ? new Date(at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : ''
 }
 
 /** A one-time link to show an admin: an invite or a password reset. */
@@ -241,6 +248,7 @@ export default function UsersTab() {
   const [inviteOpen, setInviteOpen] = useState(false)
   const [accessMember, setAccessMember] = useState(null)
   const [resetLink, setResetLink] = useState(null)
+  const [resending, setResending] = useState(null)
   const { user } = useAuth()
   const canManage = can('user:manage')
   // Locations and sites only feed the scope pickers, so the member list
@@ -272,6 +280,19 @@ export default function UsersTab() {
     } catch (e) { toast.error(errorText(e, 'Failed to generate reset link.')) }
   }
 
+  // A new invitation for someone still waiting: a new link, a new email, and
+  // the row's email status starts again from Sent.
+  async function resendInvite(m) {
+    setResending(m.id)
+    try {
+      const { invite_link, email_sent } = await resendOrgMemberInvite(m.id)
+      if (email_sent) toast.done('Invitation sent again', `${m.email} has been emailed a new link.`)
+      else setResetLink({ url: invite_link, emailed: false, title: 'New invite link' })
+      load()
+    } catch (e) { toast.error(errorText(e, 'The invitation could not be sent again.')) }
+    finally { setResending(null) }
+  }
+
   return (
     <div style={{flex:1,overflow:'hidden',display:'flex',flexDirection:'column'}}>
       <div className="tab-strip" style={{padding:'12px 24px 0',borderBottom:'var(--bdr)',background:'var(--n0)',flexShrink:0,display:'flex',gap:0}}>
@@ -294,7 +315,7 @@ export default function UsersTab() {
               <div className="table-scroll"><table style={{width:'100%',borderCollapse:'collapse'}}>
                 <thead>
                   <tr style={{background:'var(--n50)'}}>
-                    {['User','Email','Line manager','Role','Status',''].map(h => (
+                    {['User','Email','Line manager','Role','Status','Invitation email',''].map(h => (
                       <th key={h} style={{padding:'9px 14px',textAlign:'left',fontSize:10,fontWeight:600,letterSpacing:'.05em',textTransform:'uppercase',color:'var(--n500)',borderBottom:'var(--bdr)'}}>{h}</th>
                     ))}
                   </tr>
@@ -303,6 +324,7 @@ export default function UsersTab() {
                   {members.map(m => {
                     const isSelf = m.user_id === user?.id
                     const disabled = m.status === 'disabled'
+                    const pending = m.invite_pending && !disabled
                     return (
                       <tr key={m.id} style={{borderBottom:'var(--bdr)'}}>
                         <td style={{padding:'11px 14px'}}>
@@ -320,13 +342,29 @@ export default function UsersTab() {
                           </select>
                         </td>
                         <td style={{padding:'11px 14px'}}>
-                          <span style={{display:'inline-flex',alignItems:'center',gap:4,fontSize:11,color:disabled?'var(--n500)':'var(--sgt)',fontWeight:500}}>
-                            <div style={{width:6,height:6,borderRadius:'50%',background:disabled?'var(--n400)':'var(--sg)'}}/>{disabled?'Disabled':'Active'}
+                          <span style={{display:'inline-flex',alignItems:'center',gap:4,fontSize:11,color:disabled?'var(--n500)':pending?'var(--sat)':'var(--sgt)',fontWeight:500,whiteSpace:'nowrap'}}>
+                            <div style={{width:6,height:6,borderRadius:'50%',background:disabled?'var(--n400)':pending?'var(--sa)':'var(--sg)'}}/>{disabled?'Disabled':pending?'Invite pending':'Active'}
                           </span>
+                        </td>
+                        {/* Only someone who has not yet chosen a password has
+                            an invitation outstanding; for everyone else the
+                            cell is empty. */}
+                        <td style={{padding:'11px 14px',fontSize:11,color:'var(--n500)',whiteSpace:'nowrap'}}>
+                          {m.invite_pending && (
+                            m.invite_email
+                              ? <>
+                                  <EmailStatusBadge status={m.invite_email.status} title={m.invite_email.error || undefined} />
+                                  <div style={{marginTop:2}}>{emailWhen(m.invite_email)}</div>
+                                </>
+                              : <span title="This invitation was sent before emails were logged.">No record</span>
+                          )}
                         </td>
                         <td style={{padding:'11px 14px'}}>
                           {canManage && !isSelf && (
                             <div style={{display:'flex',gap:6}}>
+                              {m.invite_pending && !disabled && (
+                                <button onClick={() => resendInvite(m)} disabled={resending === m.id} className="row-action" style={{padding:'3px 8px',border:'1px solid var(--b200)',borderRadius:3,background:'var(--n0)',fontSize:11,color:'var(--b700)',cursor:'pointer',whiteSpace:'nowrap'}}>{resending === m.id ? 'Sending…' : 'Resend invite'}</button>
+                              )}
                               <button onClick={() => setAccessMember(m)} className="row-action" style={{padding:'3px 8px',border:'1px solid var(--b200)',borderRadius:3,background:'var(--n0)',fontSize:11,color:'var(--b700)',cursor:'pointer'}}>Access</button>
                               <button onClick={() => sendReset(m)} className="row-action" style={{padding:'3px 8px',border:'1px solid var(--n200)',borderRadius:3,background:'var(--n0)',fontSize:11,color:'var(--n600)',cursor:'pointer'}}>Reset password</button>
                               <button onClick={() => toggleStatus(m)} className="row-action" style={{padding:'3px 8px',border:`1px solid ${disabled?'var(--n200)':'var(--srbr)'}`,borderRadius:3,background:disabled?'var(--n0)':'var(--srb)',fontSize:11,color:disabled?'var(--sgt)':'var(--srt)',cursor:'pointer'}}>{disabled?'Enable':'Disable'}</button>
@@ -366,7 +404,7 @@ export default function UsersTab() {
       {accessMember && <AccessModal member={accessMember} members={members} locations={locations} sites={sites} onClose={() => setAccessMember(null)} onSaved={() => { setAccessMember(null); load() }} />}
       {resetLink && (
         <LinkModal
-          title="Password reset link"
+          title={resetLink.title || 'Password reset link'}
           intro={resetLink.emailed
             ? 'We emailed this one-time link to the user. Share it directly only if it does not arrive:'
             : 'Email delivery isn\'t available on this instance — share this one-time link with the user directly:'}

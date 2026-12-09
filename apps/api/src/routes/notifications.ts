@@ -4,7 +4,8 @@ import { withOrgContext } from '../db.js'
 import { claimsFromReq } from '../claims.js'
 import { listQuery } from '../http/query.js'
 import { parseOr400 } from '../http/validate.js'
-import { mailConfigured, sendMail } from '../auth/mailer.js'
+import { mailConfigured } from '../auth/mailer.js'
+import { sendLoggedMail } from '../emailLog.js'
 import { config } from '../config.js'
 
 export const notificationsRouter = Router()
@@ -98,7 +99,8 @@ notificationsRouter.post('/notifications/email-test', async (req, res) => {
   )
   if (!user) return res.status(404).json({ error: 'not_found' })
   const origin = config.APP_ORIGIN.replace(/\/+$/, '')
-  const { delivered } = await sendMail({
+  const { delivered } = await sendLoggedMail({
+    kind: 'test', orgId: req.claims!.org_id!, userId: req.claims!.sub, triggeredBy: req.claims!.sub,
     to: user.email,
     subject: 'AssetCore test email',
     text: [

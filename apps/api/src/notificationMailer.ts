@@ -1,7 +1,8 @@
 import { ownerPool } from './db.js'
 import { config } from './config.js'
 import { logger } from './logger.js'
-import { mailConfigured, sendMail } from './auth/mailer.js'
+import { mailConfigured } from './auth/mailer.js'
+import { sendLoggedMail } from './emailLog.js'
 
 // The email half of a notification (0032). Every notification row arrives
 // with email_state already decided by a trigger: 'pending' when its recipient
@@ -28,7 +29,7 @@ const ROUTES: Record<string, (id: string) => string> = {
 }
 
 type Pending = {
-  id: string; title: string; body: string | null; entity_type: string | null; entity_id: string | null
+  id: string; org_id: string | null; user_id: string; title: string; body: string | null; entity_type: string | null; entity_id: string | null
   email: string; full_name: string | null; org_name: string | null; user_status: string; email_attempts: number
 }
 
@@ -78,8 +79,11 @@ export async function dispatchNotificationEmails(): Promise<Outcome> {
   const c = await ownerPool.connect()
   try {
     await c.query('begin')
+    // NO KEY UPDATE, not UPDATE: each send writes an email_log row that points
+    // at its notification, from another connection, and that foreign key check
+    // would wait for ever on a row this transaction held with a full lock.
     const { rows } = await c.query<Pending>(
-      `select n.id, n.title, n.body, n.entity_type, n.entity_id, n.email_attempts,
+      `select n.id, n.org_id, n.user_id, n.title, n.body, n.entity_type, n.entity_id, n.email_attempts,
               u.email, u.full_name, u.status as user_status, o.name as org_name
        from public.notifications n
        join public.users u on u.id = n.user_id
@@ -87,7 +91,7 @@ export async function dispatchNotificationEmails(): Promise<Outcome> {
        where n.email_state = 'pending'
        order by n.created_at
        limit ${BATCH}
-       for update of n skip locked`
+       for no key update of n skip locked`
     )
     for (const n of rows) {
       if (n.user_status !== 'active') {
@@ -95,7 +99,9 @@ export async function dispatchNotificationEmails(): Promise<Outcome> {
         out.skipped++
         continue
       }
-      const { delivered } = await sendMail({ to: n.email, ...notificationEmail(n) })
+      const { delivered } = await sendLoggedMail({
+        kind: 'alert', to: n.email, orgId: n.org_id, userId: n.user_id, notificationId: n.id, ...notificationEmail(n),
+      })
       if (delivered) {
         await c.query(`update public.notifications set email_state = 'sent', emailed_at = now(), email_attempts = email_attempts + 1, email_error = null where id = $1`, [n.id])
         out.sent++

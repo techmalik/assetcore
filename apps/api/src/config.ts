@@ -24,6 +24,12 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().default('AssetCore <no-reply@assetcore.local>'),
+  // SendGrid's Event Webhook verification key (Settings, Mail Settings, Event
+  // Webhook, Signed Event Webhook). With it set, SendGrid's delivery reports
+  // (delivered, opened, bounced) are accepted and shown in the email log.
+  // Without it the reports are refused: an unsigned report could be forged by
+  // anyone who knows the address.
+  SENDGRID_WEBHOOK_PUBLIC_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 })
 

@@ -32,7 +32,15 @@ app.use(cookieParser())
 // gets the larger limit.
 const jsonBody = express.json()
 const importBody = express.json({ limit: '5mb' })
-app.use((req, res, next) => (req.path === '/api/assets/import' ? importBody : jsonBody)(req, res, next))
+// Delivery reports from the mail relay are signed over the exact bytes sent,
+// so that one route keeps them; re-serialising the parsed JSON would not match.
+const signedBody = express.json({
+  limit: '2mb',
+  verify: (req, _res, buf) => { (req as express.Request & { rawBody?: Buffer }).rawBody = buf },
+})
+const bodyFor = (path: string) =>
+  path === '/api/assets/import' ? importBody : path === '/api/webhooks/sendgrid' ? signedBody : jsonBody
+app.use((req, res, next) => bodyFor(req.path)(req, res, next))
 app.use(pinoHttp({ logger }))
 
 // Before the routes, so every audit row can name the caller's address and browser.

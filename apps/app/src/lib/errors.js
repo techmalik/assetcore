@@ -72,6 +72,8 @@ export const ERROR_MESSAGES = {
 
   // --- Email ---
   email_not_configured: 'Email is not set up on this server yet. Ask an administrator to connect a mail server.',
+  invite_already_accepted: 'This person has already chosen a password, so there is no invitation left to send.',
+  member_disabled: 'This person is disabled. Enable them first.',
   email_not_delivered: 'The mail server did not accept the email. Ask an administrator to check the mail settings.',
 
   // --- Import ---

@@ -25,7 +25,15 @@ export const mailConfigured = transport !== null
  * Production never does: invite and reset emails carry live sign-in tokens,
  * and printing them put working links in the server's logs for anyone who can
  * read them. The admin screens show those links to the admin instead. */
-export async function sendMail(opts: { to: string; subject: string; text: string }): Promise<{ delivered: boolean }> {
+export async function sendMail(opts: {
+  to: string; subject: string; text: string
+  /** An HTML copy of the same words. Relays can only tell that an email was
+   * opened when it has an HTML part to carry their tracking image. */
+  html?: string
+  /** `prepared` sends the value exactly as given; nodemailer otherwise
+   * re-encodes a JSON value, and the relay then cannot read it. */
+  headers?: Record<string, string | { prepared: true; value: string }>
+}): Promise<{ delivered: boolean; messageId?: string; error?: string }> {
   if (!transport) {
     if (isDev) {
       logger.warn({ to: opts.to, subject: opts.subject }, 'SMTP not configured — printing email to console')
@@ -36,12 +44,17 @@ export async function sendMail(opts: { to: string; subject: string; text: string
     return { delivered: false }
   }
   try {
-    await transport.sendMail({ from: config.SMTP_FROM, to: opts.to, subject: opts.subject, text: opts.text })
-    return { delivered: true }
+    const info = await transport.sendMail({
+      from: config.SMTP_FROM, to: opts.to, subject: opts.subject, text: opts.text, html: opts.html, headers: opts.headers,
+    })
+    return { delivered: true, messageId: info.messageId }
   } catch (err) {
     // A relay outage must not roll back the invite or the reset that was just
     // written — the caller still has a link to hand over.
     logger.error({ err, to: opts.to, subject: opts.subject }, 'SMTP delivery failed')
-    return { delivered: false }
+    // The relay's own words ("550 The from address does not match a verified
+    // Sender Identity") are what tells an admin what to fix, so the email log
+    // keeps them.
+    return { delivered: false, error: err instanceof Error ? err.message.slice(0, 500) : 'The mail relay refused it' }
   }
 }

@@ -3,7 +3,7 @@ import { useAuth, useCan } from '../../lib/AuthContext.jsx'
 import PageShell from '../../components/PageShell.jsx'
 
 // Each tab is loaded when it is first opened: most visits use one of the
-// seven, and a viewer who can open only the audit log never downloads the
+// eight, and a viewer who can open only the audit log never downloads the
 // user management screens.
 const SitesTab = lazy(() => import('./SitesTab.jsx'))
 const LocationsTab = lazy(() => import('./LocationsTab.jsx'))
@@ -11,6 +11,7 @@ const CategoriesTab = lazy(() => import('./CategoriesTab.jsx'))
 const UsersTab = lazy(() => import('./UsersTab.jsx'))
 const AuditTab = lazy(() => import('./AuditTab.jsx'))
 const ConfigTab = lazy(() => import('./ConfigTab.jsx'))
+const EmailLogTab = lazy(() => import('./EmailLogTab.jsx'))
 const EscalationsTab = lazy(() => import('./EscalationsTab.jsx'))
 
 // ── Main Admin page ───────────────────────────────────────────────────────────
@@ -22,6 +23,7 @@ const TABS = [
   { k: 'users', label: 'Users & Roles', cap: 'user:manage' },
   { k: 'config', label: 'Configuration', cap: 'org:manage' },
   { k: 'escalations', label: 'Escalations', cap: 'escalation:read' },
+  { k: 'emails', label: 'Email Log', cap: 'user:manage' },
   { k: 'audit', label: 'Audit Log', cap: 'audit:read' },
 ]
 
@@ -57,6 +59,7 @@ export default function Admin() {
             {tab === 'users' && <UsersTab />}
             {tab === 'config' && <ConfigTab />}
             {tab === 'escalations' && <EscalationsTab />}
+            {tab === 'emails' && <EmailLogTab />}
             {tab === 'audit' && <AuditTab />}
             {!tab && <div style={{padding:48,textAlign:'center',color:'var(--n400)',fontSize:13}}>You don't have access to any Admin section.</div>}
             </Suspense>

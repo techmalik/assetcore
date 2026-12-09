@@ -159,6 +159,36 @@ SMTP_PASS=
 SMTP_FROM=AssetCore <no-reply@client.example>
 ```
 
+### Email log and delivery reports
+
+Every email the server sends is kept in Admin, Email Log (migration 0037): who
+it went to, its text, when, and its status. An admin with user management
+rights can read it and send any email again. One-time links are never stored;
+sending an invitation or a password reset again issues a new link. Pending
+invitations also show their email's status on Admin, Users & Roles, with a
+Resend invite button.
+
+With any SMTP relay the log shows **Sent** (the relay accepted it) or
+**Failed** (with the relay's reason). The later statuses, **Delivered**,
+**Opened**, **Bounced**, **Delayed**, **Not sent** and **Marked as spam**, come
+from SendGrid's Event Webhook, so they need SendGrid as the relay and a public
+HTTPS address:
+
+1. In SendGrid, verify a sender (Settings, Sender Authentication) and use that
+   address in `SMTP_FROM`. SendGrid refuses mail from any other address.
+2. Settings, Mail Settings, Event Webhook: Post URL
+   `https://<this instance>/api/webhooks/sendgrid`; select Delivered, Opened,
+   Bounced, Dropped, Deferred and Spam Reports; switch on Signed Event Webhook.
+3. Copy the Verification Key into `SENDGRID_WEBHOOK_PUBLIC_KEY` and restart the
+   API. Reports without a valid signature are refused, and with no key set all
+   reports are refused.
+4. Open tracking must be on (Settings, Tracking). Opens are counted by a small
+   image, so a mail client that blocks images never shows as Opened.
+
+An instance on a private network cannot receive the reports; its log stops at
+Sent. Other hosted relays (Resend, Postmark) send mail fine but their delivery
+reports are not read yet.
+
 Three options, in the order we recommend them:
 
 1. **The client's own relay** (Exchange, Postfix, their ISP's smarthost).

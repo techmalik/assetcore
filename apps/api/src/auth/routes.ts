@@ -6,7 +6,9 @@ import { isDev } from '../config.js'
 import { hashPassword, verifyPassword } from './passwords.js'
 import { signAccessToken } from './jwt.js'
 import { issueToken, consumeToken, revokeAll } from './tokens.js'
-import { sendMail, mailConfigured } from './mailer.js'
+import { mailConfigured } from './mailer.js'
+import { sendLoggedMail } from '../emailLog.js'
+import { resetEmail, setPasswordLink } from '../emails.js'
 import { requireAuthBeforePasswordChange } from '../middleware/requireAuth.js'
 import { config } from '../config.js'
 import { resolveOrgRole, resolveSiteIds } from './membership.js'
@@ -204,12 +206,8 @@ authRouter.post('/forgot-password', forgotLimiter, async (req, res) => {
     await recordAuthEvent(req, {
       action: 'auth.password_reset_request', userId: user.id, actorId: null, detail: { email: user.email },
     })
-    const link = `${config.APP_ORIGIN}/reset-password?token=${token}`
-    await sendMail({
-      to: user.email,
-      subject: 'Reset your AssetCore password',
-      text: `Reset your password: ${link}\n\nThis link expires in 1 hour. If you didn't request this, ignore this email.`,
-    })
+    const link = setPasswordLink(token)
+    await sendLoggedMail({ kind: 'password_reset', to: user.email, userId: user.id, ...resetEmail(link, { selfRequested: true }) })
   }
   // With no mail server the link above never arrives, and the screen used to
   // tell the person to check their email anyway. Whether this server can send

@@ -4,7 +4,8 @@ import { config } from '../../config.js'
 import { requirePlatformCap } from '../../middleware/platformRbac.js'
 import { writePlatformAuditLog } from '../../audit.js'
 import { issueToken } from '../../auth/tokens.js'
-import { sendMail } from '../../auth/mailer.js'
+import { sendLoggedMail } from '../../emailLog.js'
+import { resetEmail, setPasswordLink } from '../../emails.js'
 
 export const adminUsersRouter = Router()
 
@@ -68,8 +69,8 @@ adminUsersRouter.post('/users/:userId/reset-password', requirePlatformCap('user:
   try {
     const userId = String(req.params.userId)
     const token = await issueToken(client, userId, 'reset')
-    const link = `${config.APP_ORIGIN}/reset-password?token=${token}`
-    await sendMail({ to: email, subject: 'Reset your AssetCore password', text: `Reset your password: ${link}\n\nThis link expires in 1 hour.` })
+    const link = setPasswordLink(token)
+    await sendLoggedMail({ kind: 'password_reset', to: email, userId, ...resetEmail(link) })
     await writePlatformAuditLog({ actorId: req.claims!.sub, action: 'user.reset_password', targetType: 'user', targetId: userId, ip: req.ip })
     res.json({ action_link: link })
   } finally {

@@ -123,6 +123,8 @@ const ACTION_LABEL = {
 
   // People
   'user.invite': 'Invited',
+  'user.invite_resend': 'Sent a new invitation to',
+  'email.resend': 'Sent an email again',
   'user.role': 'Changed the role of',
   'user.access': 'Changed access for',
   'user.disable': 'Disabled',

@@ -20,3 +20,7 @@
 | 16 | Remove the two NGML accounts; one admin account the owner manages; testers added by invitation | Done `fcec718`: both disabled by migration 0034 unless they are the only System Admins. Invitation email rewritten and checked. Open: which account on the host is the owner's (see report). |
 | 17 | Audit log: sign-ins, IP, computer and browser details in the entry's details | Done `dae25b2`. Seen in the browser. |
 | 18 | Check for anything else missing | Done: schedules editable, checklist templates, notice links, forgot-password and forced password change (see report). |
+| 19 | Use SendGrid (or Resend) for email with the owner's free account | Partly done. The key is in the ignored local `apps/api/.env` only. SendGrid accepts the key but answers "Maximum credits exceeded" and has no verified sender, so nothing can be sent from this account yet. Owner action needed (see report). |
+| 20 | Admin section: log of all emails with delivered, opened, bounced, failed, and a resend button | Done. Admin, Email Log; migration 0037; SendGrid signed Event Webhook at `/api/webhooks/sendgrid`. Statuses past Sent need a public address and the verification key. |
+| 21 | Users & Roles: status of the email for pending invites | Done. "Invite pending" status, the invitation email's status and time, and Resend invite. |
+| 22 | Push and merge to origin/main when done | See final message of round three. |

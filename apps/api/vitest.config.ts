@@ -30,6 +30,10 @@ export default defineConfig({
       FILES_DIR: './test/tmp/files',
       LOGS_DIR: './test/tmp/logs',
       TZ: 'Africa/Lagos',
+      // Never a real mail server: a developer's own apps/api/.env may name one,
+      // and the suite invites dozens of made-up addresses.
+      SMTP_HOST: '',
+      SENDGRID_WEBHOOK_PUBLIC_KEY: '',
     },
   },
 })

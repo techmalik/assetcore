@@ -30,6 +30,8 @@ import { approvalsRouter } from './approvals/index.js'
 import { escalationsRouter } from './escalations.js'
 import { analyticsRouter } from './analytics.js'
 import { integrityRouter } from './integrity.js'
+import { emailLogRouter } from './emailLog.js'
+import { webhooksRouter } from './webhooks.js'
 
 import { filesRouter } from '../files.js'
 import { requireAuth } from '../middleware/requireAuth.js'
@@ -44,6 +46,8 @@ export const apiRouter = Router()
 apiRouter.use('/auth', authRouter)
 apiRouter.use('/admin', adminRouter)
 apiRouter.use(systemRouter)
+// The mail relay's delivery reports: no session, checked by signature instead.
+apiRouter.use(webhooksRouter)
 
 // Every route below is a tenant route: signed in, attached to an org, and an
 // active member. Checked once here, per request. The routers used to carry
@@ -80,6 +84,7 @@ apiRouter.use(approvalsRouter)
 apiRouter.use(escalationsRouter)
 apiRouter.use(analyticsRouter)
 apiRouter.use(integrityRouter)
+apiRouter.use(emailLogRouter)
 apiRouter.use(filesRouter)
 
 // A signed-in member asking for a path that does not exist.

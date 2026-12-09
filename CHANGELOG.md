@@ -5,6 +5,15 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Email log.** Admin, Email Log lists every email the server has sent for
+  the organisation (invitations, password resets, alerts, test emails) with
+  its status: Sent, Delivered, Opened, Delayed, Bounced, Not sent, Marked as
+  spam or Failed, and the reason when it did not arrive. Any email can be sent
+  again; an invitation or password reset gets a new link. Delivery statuses
+  beyond Sent need SendGrid's signed Event Webhook
+  (`SENDGRID_WEBHOOK_PUBLIC_KEY`). Migration 0037.
+- **Pending invitations show their email's status** on Users & Roles, with a
+  Resend invite button. Resending makes the earlier link stop working.
 - **The import tells you what to fix.** Rows that were held back are grouped
   by what to do about them (repeated asset tag, date not understood, site not
   set up, and so on) with their row numbers, and can be downloaded as a file

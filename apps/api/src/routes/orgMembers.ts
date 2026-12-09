@@ -10,7 +10,8 @@ import { auditFromReq } from '../audit.js'
 import { buildSet } from '../sqlUtil.js'
 import { hashPassword } from '../auth/passwords.js'
 import { issueToken } from '../auth/tokens.js'
-import { sendMail } from '../auth/mailer.js'
+import { sendInviteAgain, sendLoggedMail } from '../emailLog.js'
+import { inviteEmail, memberAddedEmail, resetEmail, setPasswordLink } from '../emails.js'
 
 export const orgMembersRouter = Router()
 // Sign-in and membership are checked once for every tenant route, in
@@ -73,7 +74,7 @@ orgMembersRouter.get('/org/members', async (req, res) => {
   const rows = await withOrgContext(claimsFromReq(req), (c) =>
     c.query(
       `select m.id, m.user_id, m.role_key, m.status, m.created_at, m.site_scope, m.location_scope, m.extra_caps,
-              u.full_name, u.email, u.phone,
+              u.full_name, u.email, u.phone, u.must_change_password,
               m.manager_id, mu.full_name as manager_name
        from public.memberships m
        join public.users u on u.id = m.user_id
@@ -82,7 +83,30 @@ orgMembersRouter.get('/org/members', async (req, res) => {
        order by m.created_at asc`
     ).then((r) => r.rows)
   )
-  res.json(rows)
+  // An invite is pending until the person chooses their password. Each one
+  // carries its latest invitation email, so the admin can see whether it
+  // arrived without leaving the screen. Invite tokens are not readable on
+  // the tenant connection, hence the second query.
+  const waiting = rows.filter((r) => r.must_change_password).map((r) => r.user_id)
+  const invites = new Map<string, unknown>()
+  if (waiting.length) {
+    const { rows: found } = await withOwnerTx((c) => c.query(
+      `select u.id as user_id,
+              (select jsonb_build_object('id', e.id, 'status', e.status, 'error', e.error, 'created_at', e.created_at,
+                                         'delivered_at', e.delivered_at, 'opened_at', e.opened_at)
+                 from public.email_log e
+                where e.user_id = u.id and e.org_id = $2 and e.kind = 'invite'
+                order by e.created_at desc limit 1) as invite_email
+         from public.users u
+        where u.id = any($1::uuid[])
+          and exists (select 1 from public.auth_tokens t where t.user_id = u.id and t.kind = 'invite')`,
+      [waiting, req.claims!.org_id!]
+    ))
+    for (const f of found) invites.set(f.user_id, f.invite_email)
+  }
+  res.json(rows.map(({ must_change_password: _waiting, ...r }) => ({
+    ...r, invite_pending: invites.has(r.user_id), invite_email: invites.get(r.user_id) ?? null,
+  })))
 })
 
 const inviteSchema = z.object({
@@ -151,39 +175,15 @@ orgMembersRouter.post('/org/members/invite', async (req, res) => {
   // confirmation differently when there is no relay and the admin has to
   // pass the link on by hand.
   let emailSent = false
-  const origin = config.APP_ORIGIN.replace(/\/+$/, '')
-  const where = out.orgName ? `${out.orgName} on AssetCore` : 'AssetCore'
-  const hello = full_name ? `Hello ${full_name},` : 'Hello,'
-  const asRole = out.roleLabel ? ` as ${out.roleLabel}` : ''
+  const who = { email, fullName: full_name, orgName: out.orgName, roleLabel: out.roleLabel }
+  const log = { to: email, orgId, userId: out.userId, triggeredBy: req.claims!.sub }
   if (out.token) {
-    inviteLink = `${origin}/reset-password?token=${out.token}`
-    // The email is the whole of a new person's instructions, so it says what
-    // they were added to, as what, and what to do in order. It used to be one
-    // line with a link.
-    const sent = await sendMail({
-      to: email,
-      subject: `You have been added to ${where}`,
-      text: [
-        hello, '',
-        `You have been added to ${where}${asRole}.`, '',
-        'To get started:',
-        `1. Choose your password: ${inviteLink}`,
-        `2. Sign in at ${origin} with this email address (${email}) and the password you chose.`,
-        '3. Open Settings, Profile and check your name and phone number.', '',
-        'You will then see the assets and work your role gives you access to.',
-        'The link in step 1 works once and expires in 7 days. If it has expired, ask your administrator to send a new one.',
-      ].join('\n'),
-    })
-    emailSent = sent.delivered
+    inviteLink = setPasswordLink(out.token)
+    emailSent = (await sendLoggedMail({ kind: 'invite', ...log, ...inviteEmail(who, inviteLink) })).delivered
   } else {
     // Someone who already has an AssetCore account keeps their password, so
     // there is no link to send; they used to be added without being told.
-    const sent = await sendMail({
-      to: email,
-      subject: `You have been added to ${where}`,
-      text: [hello, '', `You have been added to ${where}${asRole}.`, '', `Sign in at ${origin} with the password you already use for AssetCore.`].join('\n'),
-    })
-    emailSent = sent.delivered
+    emailSent = (await sendLoggedMail({ kind: 'member_added', ...log, ...memberAddedEmail(who) })).delivered
   }
   res.status(201).json({ user_id: out.userId, invite_link: inviteLink, email_sent: emailSent })
 })
@@ -308,6 +308,24 @@ function setStatus(status: 'disabled' | 'active', action: string) {
 orgMembersRouter.post('/org/members/:id/disable', setStatus('disabled', 'user.disable'))
 orgMembersRouter.post('/org/members/:id/enable', setStatus('active', 'user.enable'))
 
+// A fresh invitation for someone who has not signed in yet: the old link
+// stops working and a new email goes out.
+orgMembersRouter.post('/org/members/:id/resend-invite', async (req, res) => {
+  const orgId = req.claims!.org_id!
+  const membershipId = String(req.params.id)
+  const membership = await withOwnerTx((c) => getOrgMembership(c, orgId, membershipId))
+  if (!membership) return res.status(404).json({ error: 'not_found' })
+  // The link comes back in the response, as it does for a first invite.
+  if (membership.role_key === 'owner' && !isOwner(req)) return res.status(403).json({ error: 'owner_only' })
+
+  const out = await sendInviteAgain({ orgId, userId: membership.user_id, triggeredBy: req.claims!.sub })
+  if ('error' in out) return res.status(out.status).json({ error: out.error })
+  await withOwnerTx((c) => auditFromReq(c, req, {
+    action: 'user.invite_resend', entityType: 'membership', entityId: membershipId, after: { email: out.email, accepted: out.delivered },
+  }))
+  res.json({ invite_link: out.link, email_sent: out.delivered })
+})
+
 orgMembersRouter.post('/org/members/:id/reset-password', async (req, res) => {
   const orgId = req.claims!.org_id!
   const membershipId = String(req.params.id)
@@ -321,11 +339,13 @@ orgMembersRouter.post('/org/members/:id/reset-password', async (req, res) => {
 
     const token = await issueToken(c, membership.user_id, 'reset')
     await auditFromReq(c, req, { action: 'user.reset_password', entityType: 'membership', entityId: membershipId })
-    return { token, email: membership.email as string }
+    return { token, email: membership.email as string, userId: membership.user_id as string }
   })
   if (isFail(out)) return res.status(out.status).json({ error: out.error })
 
-  const link = `${config.APP_ORIGIN}/reset-password?token=${out.token}`
-  const sent = await sendMail({ to: out.email, subject: 'Reset your AssetCore password', text: `Reset your password: ${link}\n\nThis link expires in 1 hour.` })
+  const link = setPasswordLink(out.token)
+  const sent = await sendLoggedMail({
+    kind: 'password_reset', to: out.email, orgId, userId: out.userId, triggeredBy: req.claims!.sub, ...resetEmail(link),
+  })
   res.json({ action_link: link, email_sent: sent.delivered })
 })

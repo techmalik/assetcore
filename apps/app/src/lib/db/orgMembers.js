@@ -28,6 +28,12 @@ export async function setOrgMemberStatus(id, enable) {
   return api.post(`/org/members/${id}/${enable ? 'enable' : 'disable'}`)
 }
 
+/** A new invitation for someone who has not signed in yet. The old link stops
+ * working. */
+export async function resendOrgMemberInvite(id) {
+  return api.post(`/org/members/${id}/resend-invite`)
+}
+
 export async function resetOrgMemberPassword(id) {
   return api.post(`/org/members/${id}/reset-password`)
 }
