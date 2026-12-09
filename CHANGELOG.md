@@ -5,6 +5,11 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **The setup wizard can be finished.** A site or category that already
+  existed stopped the last step with "That name is already in use" and every
+  retry failed the same way; after a run that did succeed, the dashboard sent
+  the owner back to the wizard. Existing names are now accepted and the app
+  is told setup is done before leaving.
 - **Email log.** Admin, Email Log lists every email the server has sent for
   the organisation (invitations, password resets, alerts, test emails) with
   its status: Sent, Delivered, Opened, Delayed, Bounced, Not sent, Marked as

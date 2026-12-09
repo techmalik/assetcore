@@ -53,6 +53,10 @@ export function AuthProvider({ children }) {
   const refreshOrg = useCallback(async () => {
     const o = await getOrg()
     setOrg(o || null)
+    // Whether setup is still needed was worked out once, when the page loaded.
+    // Finishing the wizard has to clear it here, or the dashboard sends the
+    // owner straight back to the wizard they just completed.
+    if (o?.settings?.onboarded === true) setNeedsOnboarding(false)
     return o
   }, [])
 

@@ -25,3 +25,4 @@
 | 21 | Users & Roles: status of the email for pending invites | Done. "Invite pending" status, the invitation email's status and time, and Resend invite. |
 | 22 | Push and merge to origin/main when done | Done `2316b19`. GitHub check passed; the deploy run failed: the server did not answer on SSH. |
 | 23 | Add Resend tracking | Done. `RESEND_API_KEY` sends through Resend's API; signed reports at `/api/webhooks/resend` move the email log. Tested with simulated signed reports only: no Resend account was available. |
+| 24 | Setup wizard stuck on "That name is already in use" and returns to onboarding | Done. Existing sites and categories are accepted; the app re-reads the organisation before leaving the wizard. Covered by `Onboarding.test.jsx`. |

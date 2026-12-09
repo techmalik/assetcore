@@ -82,7 +82,7 @@ function WaitingForAdmin({ orgName }) {
 }
 
 export default function Onboarding() {
-  const { org, orgId, roleKey } = useAuth()
+  const { org, orgId, roleKey, refreshOrg } = useAuth()
   const nav = useNavigate()
   const [step, setStep] = useState(0)
 
@@ -114,18 +114,29 @@ export default function Onboarding() {
     setSiteForm({ name: '', code: '', region: '' })
   }
 
+  // A site or category that already exists is what this step wanted anyway:
+  // it is there from an earlier try that stopped part-way, or from an import.
+  // Refusing it made the wizard impossible to finish, since every retry sent
+  // the same names again.
+  function alreadyThere(e) {
+    if (e?.code !== 'duplicate_name') throw e
+  }
+
   async function finish() {
     setSaving(true); setErr('')
     try {
       // Create sites
-      for (const s of sites) await createSite({ org_id: orgId, ...s })
+      for (const s of sites) await createSite({ org_id: orgId, ...s }).catch(alreadyThere)
 
       // Create selected categories
       const cats = DEFAULT_CATEGORIES.filter(c => selectedCats.includes(c.code))
-      for (const c of cats) await createCategory({ org_id: orgId, ...c })
+      for (const c of cats) await createCategory({ org_id: orgId, ...c }).catch(alreadyThere)
 
       // Mark org as onboarded
       await updateOrg({ settings: { onboarded: true } })
+      // Tell the rest of the app before leaving, or it still thinks setup is
+      // needed and sends the owner back here.
+      await refreshOrg()
 
       nav('/dashboard', { replace: true })
     } catch (e) {
