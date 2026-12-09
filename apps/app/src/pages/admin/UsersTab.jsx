@@ -126,20 +126,19 @@ function InviteModal({ locations, sites, onClose, onInvited }) {
         site_scope: scope.site_scope.length ? scope.site_scope : null,
         extra_caps: scope.extra_caps,
       })
-      if (invite_link) setLink({ url: invite_link, emailed: Boolean(email_sent) })
-      else { toast.done('Invitation sent', `${form.email} has been emailed how to sign in.`); onInvited(); onClose() }
+      // Sent: a tick is the whole answer. The link is shown only when the
+      // email could not go out, since it is then the person's only way in.
+      if (email_sent || !invite_link) { toast.done('Invite sent', `${form.email} has been emailed how to sign in.`); onInvited(); onClose() }
+      else setLink({ url: invite_link })
     } catch (ex) { setErr(errorText(ex)) } finally { setBusy(false) }
   }
 
   if (link) {
-    // The server says whether the mail actually went out; this used to claim
-    // SMTP was unconfigured even on an instance that had just emailed the invite.
+    // Only reached when the server says the email did not go out.
     return (
       <LinkModal
-        title={link.emailed ? 'Invite sent' : 'Invite created'}
-        intro={link.emailed
-          ? <>We emailed the set-password link to {form.email}. If it doesn&apos;t arrive, share this link directly:</>
-          : <>Email delivery isn&apos;t available on this instance — share this set-password link with {form.email} directly:</>}
+        title="Invite created, but not emailed"
+        intro={<>The email to {form.email} could not be sent. Share this set-password link with them directly:</>}
         url={link.url}
         buttonLabel="Done"
         onClose={() => { onInvited(); onClose() }}
