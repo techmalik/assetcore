@@ -43,3 +43,35 @@ describe('extra permissions', () => {
     }
   })
 })
+
+describe('deleting many assets at once', () => {
+  it('lets an administrator delete and restore the ticked assets, and nobody else', async () => {
+    const owner = await apiAs(USERS.ownerA.email)
+    const manager = await apiAs(USERS.opsManagerA.email)
+    const tag = uniqueSuffix()
+    await owner.post('/api/assets/import').send({ rows: [1, 2, 3].map((i) => ({ ain: `BULK-${tag}-${i}`, name: 'Valve' })) })
+    const ids: string[] = await withClient(async (c) => (await c.query('select id from public.assets where ain like $1', [`BULK-${tag}-%`])).rows.map((r) => r.id))
+    expect(ids).toHaveLength(3)
+
+    // A manager may archive one asset, but not clear a selection in one press.
+    const refused = await manager.post('/api/assets/bulk').send({ ids, action: 'archive' })
+    expect(refused.status).toBe(403)
+    expect(refused.body.error).toBe('admins_only')
+
+    const gone = await owner.post('/api/assets/bulk').send({ ids, action: 'archive' })
+    expect(gone.body).toEqual({ changed: 3 })
+    expect((await owner.get(`/api/assets/${ids[0]}`)).body.deleted_at).toBeTruthy()
+    // Asking again changes nothing, and an id from nowhere is passed over.
+    expect((await owner.post('/api/assets/bulk').send({ ids: [...ids, '00000000-0000-4000-8000-000000000000'], action: 'archive' })).body).toEqual({ changed: 0 })
+    // Another organisation cannot reach them.
+    const ownerB = await apiAs(USERS.ownerB.email)
+    expect((await ownerB.post('/api/assets/bulk').send({ ids, action: 'restore' })).body).toEqual({ changed: 0 })
+
+    expect((await owner.post('/api/assets/bulk').send({ ids, action: 'restore' })).body).toEqual({ changed: 3 })
+    expect((await owner.get(`/api/assets/${ids[0]}`)).body.deleted_at).toBeNull()
+    const audited = await withClient(async (c) => (await c.query(
+      'select action, count(*)::int as n from public.audit_log where entity_id = any($1::uuid[]) and action in (\'asset.archive\', \'asset.restore\') group by 1 order by 1', [ids])).rows)
+    expect(audited).toEqual([{ action: 'asset.archive', n: 3 }, { action: 'asset.restore', n: 3 }])
+    expect((await owner.post('/api/assets/bulk').send({ ids: [], action: 'archive' })).status).toBe(400)
+  })
+})

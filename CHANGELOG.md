@@ -5,6 +5,12 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Delete or restore ticked assets.** With assets ticked in the register, a
+  System Admin or Admin can delete them in one press, after a confirmation.
+  They move to Archived, where ticking them offers Restore. Each is audited.
+- **Asset panel uses the full height.** The panel that opens beside the
+  register now runs from the top bar to the bottom of the window, not only
+  beside the table.
 - **Invite sent, with a tick.** Inviting a user now ends with the animated
   tick and "Invite sent". The set-password link is shown only when the
   email could not be sent.

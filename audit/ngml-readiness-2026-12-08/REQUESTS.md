@@ -33,3 +33,5 @@
 | 29 | Import: a way to create the missing categories, locations and sites, then import | Done. It existed for System Admin, Admin and Manager only; now offered to anyone who can import, except people limited to certain sites. The attached sheet also has 26 rows that repeat an earlier asset tag: that is in the file. |
 | 30 | Live site takes forever to load | Cause: 911 KB script sent uncompressed over a server link at 15 to 35 KB a second. nginx compression and caching added; pushed without an nginx test at the owner's choice. The slow link itself is not fixed. |
 | 31 | Invite: show the animated tick, not the link | Done. The link dialog remains only for when the email could not be sent. |
+| 32 | Asset detail pane should use the full height, up to the top bar | Done. |
+| 33 | Delete selected assets, or other actions on a selection; admin only | Done as archive: Delete for System Admin and Admin, Restore from Archived. Permanent deletion is not built: an archived asset keeps its tag, so the same tag cannot be imported again. |

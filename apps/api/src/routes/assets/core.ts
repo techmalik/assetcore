@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { withOrgContext } from '../../db.js'
-import { claimsFromReq } from '../../claims.js'
+import { claimsFromReq, effectiveRole } from '../../claims.js'
 import multer from 'multer'
 import { requireCap, hasCap } from '../../middleware/rbac.js'
 import { auditFromReq } from '../../audit.js'
@@ -433,6 +433,33 @@ coreRouter.post('/assets/transfer', requireCap('asset:update'), async (req, res)
     return res.status(403).json({ error: 'forbidden' })
   }
   res.json(result.data)
+})
+
+// Many at once, from the register's tick boxes. One asset can be archived by
+// anyone who may edit it; clearing a whole selection in one press is kept to
+// the two administrator roles. Nothing is destroyed: the assets move to
+// Archived and `restore` brings them back. Declared before /assets/:id so
+// the word "bulk" is not read as an id.
+const bulkSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(1000), action: z.enum(['archive', 'restore']) })
+coreRouter.post('/assets/bulk', requireCap('asset:update'), async (req, res) => {
+  const role = effectiveRole(req)
+  if (role !== 'owner' && role !== 'admin') return res.status(403).json({ error: 'admins_only' })
+  const parsed = bulkSchema.safeParse(req.body)
+  if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
+  const { ids, action } = parsed.data
+  const changed = await withOrgContext(claimsFromReq(req), async (c) => {
+    // Row level security keeps this to the caller's organisation and sites;
+    // an id outside them, or already in the asked-for state, is passed over.
+    const { rows } = await c.query(
+      action === 'archive'
+        ? 'update public.assets set deleted_at = now() where id = any($1::uuid[]) and deleted_at is null returning id'
+        : 'update public.assets set deleted_at = null where id = any($1::uuid[]) and deleted_at is not null returning id',
+      [ids]
+    )
+    for (const r of rows) await auditFromReq(c, req, { action: `asset.${action}`, entityType: 'asset', entityId: r.id })
+    return rows.length
+  })
+  res.json({ changed })
 })
 
 // Archive (soft delete) — record kept, hidden from the default registry.

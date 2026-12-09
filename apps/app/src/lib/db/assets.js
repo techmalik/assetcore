@@ -20,6 +20,11 @@ export async function softDeleteAsset(id) {
   await api.del(`/assets/${id}`)
 }
 
+/** Archive or restore many assets at once (administrators). Answers how many changed. */
+export async function bulkAssets(ids, action) {
+  return api.post('/assets/bulk', { ids, action })
+}
+
 export async function restoreAsset(id) {
   return api.post(`/assets/${id}/restore`)
 }

@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PrintQrSheet } from '../../components/AssetQr.jsx'
-import { listAssets, softDeleteAsset, restoreAsset } from '../../lib/db/assets'
+import { listAssets, softDeleteAsset, restoreAsset, bulkAssets } from '../../lib/db/assets'
 import TransferAssetsModal from '../../components/TransferAssetsModal.jsx'
 import { listSites } from '../../lib/db/sites'
 import { listLocations } from '../../lib/db/locations'
 import { listCategories } from '../../lib/db/categories'
 import { listOrgUsers } from '../../lib/db/orgMembers'
 import { getOrg } from '../../lib/db/org'
-import { useCan } from '../../lib/AuthContext.jsx'
+import { useAuth, useCan } from '../../lib/AuthContext.jsx'
 import { healthBand } from '../../lib/health'
 import { useToast } from '../../lib/ToastContext'
 import { useLocationFilter } from '../../lib/LocationFilterContext'
@@ -29,6 +29,7 @@ import PageShell from '../../components/PageShell.jsx'
 export default function Assets() {
   const ask = useConfirm()
   const can = useCan()
+  const { roleKey } = useAuth()
   const toast = useToast()
   const { locationId: globalLocationId, setLocationId: setGlobalLocationId, locations: myLocations } = useLocationFilter()
   const globalLocation = myLocations.find((l) => l.id === globalLocationId)
@@ -114,6 +115,22 @@ export default function Assets() {
     catch (e) { toast.error(errorText(e, 'Failed to archive asset.')) }
   }
 
+  // "Delete" here is the register's archive: the assets leave the register
+  // and every list, and stay restorable under Archived.
+  async function bulk(action) {
+    const ids = selectedAssets.map((a) => a.id)
+    const n = ids.length
+    const what = `${n} asset${n === 1 ? '' : 's'}`
+    if (action === 'archive' && !(await ask(`Delete ${what}? ${n === 1 ? 'It leaves' : 'They leave'} the register and its lists. Nothing is destroyed: an administrator can bring ${n === 1 ? 'it' : 'them'} back from Archived.`, { danger: true, confirmLabel: `Delete ${what}` }))) return
+    try {
+      const { changed } = await bulkAssets(ids, action)
+      setSelectedIds(new Set()); setSelected(null); load()
+      const done = `${changed} asset${changed === 1 ? '' : 's'}`
+      if (action === 'archive') toast.done(`${done} deleted`, 'Restore from Archived if that was a mistake.')
+      else toast.done(`${done} restored`, 'They are back in the register.')
+    } catch (e) { toast.error(errorText(e, action === 'archive' ? 'The assets could not be deleted.' : 'The assets could not be restored.')) }
+  }
+
   async function doRestore(id) {
     try { await restoreAsset(id); load(); toast.success('Asset restored.') }
     catch (e) { toast.error(errorText(e, 'Failed to restore asset.')) }
@@ -141,7 +158,10 @@ export default function Assets() {
   // selection the user can no longer see.
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [transferList, setTransferList] = useState(null) // assets the transfer modal is open for
-  const canBulk = canEdit && !archivedView
+  // Ticking rows: anyone who may edit can transfer the ticked assets; an
+  // administrator can also delete them, and restore them from Archived.
+  const isAdmin = roleKey === 'owner' || roleKey === 'admin'
+  const canBulk = archivedView ? isAdmin : canEdit
   const selectedAssets = canBulk ? visibleAssets.filter((a) => selectedIds.has(a.id)) : []
   const allVisibleSelected = visibleAssets.length > 0 && selectedAssets.length === visibleAssets.length
   const toggleSelected = (id) => setSelectedIds((prev) => {
@@ -154,7 +174,11 @@ export default function Assets() {
   return (
     <PageShell active="assets" breadcrumb="Assets">
 
-        <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        {/* The detail panel stands beside the whole page, from the top bar
+            down, not only beside the table: it is a long read, and under the
+            title, filters and notices it was left with half the height. */}
+        <div style={{ flex: 1, overflow: 'hidden', display: 'flex' }}>
+        <div style={{ flex: 1, minWidth: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
           {/* Toolbar */}
           <div style={{ padding: '16px 24px', borderBottom: 'var(--bdr)', background: 'var(--n0)', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0, flexWrap: 'wrap' }}>
             <div>
@@ -268,7 +292,9 @@ export default function Assets() {
                     <div style={{ position: 'sticky', top: 0, zIndex: 11, display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', background: 'var(--b50)', borderBottom: '1px solid var(--b200)', fontSize: 12, color: 'var(--b700)', flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 600 }}>{selectedAssets.length} selected</span>
                       <span style={{ color: 'var(--b300)' }}>·</span>
-                      <button type="button" onClick={() => setTransferList(selectedAssets)} className="btn btn-primary" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Transfer to site…</button>
+                      {!archivedView && <button type="button" onClick={() => setTransferList(selectedAssets)} className="btn btn-primary" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Transfer to site…</button>}
+                      {!archivedView && isAdmin && <button type="button" onClick={() => bulk('archive')} className="btn btn-secondary" style={{ height: 28, padding: '0 12px', fontSize: 12, color: 'var(--srt)', borderColor: 'var(--srt)' }}>Delete…</button>}
+                      {archivedView && isAdmin && <button type="button" onClick={() => bulk('restore')} className="btn btn-primary" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Restore</button>}
                       <span style={{ color: 'var(--b300)' }}>·</span>
                       <button type="button" onClick={() => setSelectedIds(new Set())} style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, color: 'var(--b700)', cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline' }}>Clear</button>
                     </div>
@@ -351,6 +377,8 @@ export default function Assets() {
                 </>
               )}
             </div>
+          </div>
+        </div>
 
             {selected && (
               <AssetDetailPanel
@@ -370,7 +398,6 @@ export default function Assets() {
                 refreshToken={detailRefreshToken}
               />
             )}
-          </div>
         </div>
       
 
