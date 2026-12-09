@@ -5,7 +5,7 @@ import { claimsFromReq, isOwner } from '../claims.js'
 import { config } from '../config.js'
 import { requireCap } from '../middleware/rbac.js'
 import { auditFromReq } from '../audit.js'
-import { mailConfigured } from '../auth/mailer.js'
+import { mailConfigured, mailProvider } from '../auth/mailer.js'
 import { sendInviteAgain, sendLoggedMail, sendResetAgain } from '../emailLog.js'
 
 export const emailLogRouter = Router()
@@ -54,7 +54,7 @@ emailLogRouter.get('/email-log', async (req, res) => {
     // The screen says so when nothing can be sent, and when delivery reports
     // are not switched on (every email then stops at "Sent").
     configured: mailConfigured,
-    tracking: Boolean(config.SENDGRID_WEBHOOK_PUBLIC_KEY),
+    tracking: Boolean(mailProvider === 'resend' ? config.RESEND_WEBHOOK_SECRET : config.SENDGRID_WEBHOOK_PUBLIC_KEY),
   })
 })
 

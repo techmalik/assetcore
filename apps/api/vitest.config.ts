@@ -34,6 +34,8 @@ export default defineConfig({
       // and the suite invites dozens of made-up addresses.
       SMTP_HOST: '',
       SENDGRID_WEBHOOK_PUBLIC_KEY: '',
+      RESEND_API_KEY: '',
+      RESEND_WEBHOOK_SECRET: '',
     },
   },
 })

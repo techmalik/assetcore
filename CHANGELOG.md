@@ -11,7 +11,8 @@ first licensed release shipped to a client (NGML).
   spam or Failed, and the reason when it did not arrive. Any email can be sent
   again; an invitation or password reset gets a new link. Delivery statuses
   beyond Sent need SendGrid's signed Event Webhook
-  (`SENDGRID_WEBHOOK_PUBLIC_KEY`). Migration 0037.
+  (`SENDGRID_WEBHOOK_PUBLIC_KEY`), or Resend (`RESEND_API_KEY` and
+  `RESEND_WEBHOOK_SECRET`). Migration 0037.
 - **Pending invitations show their email's status** on Users & Roles, with a
   Resend invite button. Resending makes the earlier link stop working.
 - **The import tells you what to fix.** Rows that were held back are grouped

@@ -63,9 +63,7 @@ export async function sendLoggedMail(mail: LoggedMail): Promise<{ delivered: boo
 
   const result = await sendMail({
     to: mail.to, subject: mail.subject, text: mail.text, html: textToHtml(mail.text),
-    // SendGrid copies unique_args into every delivery report about this
-    // email; other relays ignore the header.
-    headers: logId ? { 'X-SMTPAPI': { prepared: true, value: JSON.stringify({ unique_args: { ac_email_id: logId } }) } } : undefined,
+    ref: logId ?? undefined,
   })
 
   if (logId) {

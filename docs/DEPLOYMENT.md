@@ -171,8 +171,10 @@ Resend invite button.
 With any SMTP relay the log shows **Sent** (the relay accepted it) or
 **Failed** (with the relay's reason). The later statuses, **Delivered**,
 **Opened**, **Bounced**, **Delayed**, **Not sent** and **Marked as spam**, come
-from SendGrid's Event Webhook, so they need SendGrid as the relay and a public
-HTTPS address:
+come from the mail service reporting back, which needs SendGrid or Resend and a
+public HTTPS address.
+
+**SendGrid** (through SMTP):
 
 1. In SendGrid, verify a sender (Settings, Sender Authentication) and use that
    address in `SMTP_FROM`. SendGrid refuses mail from any other address.
@@ -185,9 +187,24 @@ HTTPS address:
 4. Open tracking must be on (Settings, Tracking). Opens are counted by a small
    image, so a mail client that blocks images never shows as Opened.
 
+**Resend** (through its API, not SMTP):
+
+1. Verify a domain in Resend (Domains) and set `SMTP_FROM` to an address on
+   it. Without a verified domain Resend only delivers to the account owner's
+   own address.
+2. Set `RESEND_API_KEY`. Email then goes through Resend's API and `SMTP_HOST`
+   is ignored. The API is used because it returns the id that Resend's reports
+   name; an email sent to Resend over SMTP cannot be matched to its reports.
+3. In Resend, Webhooks, add `https://<this instance>/api/webhooks/resend` with
+   the events sent, delivered, delivery_delayed, bounced, complained, opened,
+   clicked, failed and suppressed. Copy its signing secret (`whsec_...`) into
+   `RESEND_WEBHOOK_SECRET` and restart the API.
+4. Open tracking is off by default in Resend: switch it on for the domain
+   (Domains, the domain, Configuration, tracking) or nothing shows as Opened.
+
 An instance on a private network cannot receive the reports; its log stops at
-Sent. Other hosted relays (Resend, Postmark) send mail fine but their delivery
-reports are not read yet.
+Sent. Other hosted relays (Postmark, Mailgun) send mail fine over SMTP but
+their delivery reports are not read.
 
 Three options, in the order we recommend them:
 

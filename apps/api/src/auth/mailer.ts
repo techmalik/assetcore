@@ -14,27 +14,42 @@ const transport = config.SMTP_HOST
     })
   : null
 
-/** Whether a relay is configured at all: the Preferences screen says so, and
- * the notification mail job skips rather than queues without one. */
-export const mailConfigured = transport !== null
+/** Which service sends the mail. Resend wins when both are set: its HTTP API
+ * is the only way to learn the id its delivery reports use. */
+export const mailProvider: 'resend' | 'smtp' | null = config.RESEND_API_KEY ? 'resend' : transport ? 'smtp' : null
 
-/** Sends if a relay is configured; otherwise reports that it was not
- * delivered, so the caller can fall back to showing the link.
- *
- * Without a relay, development prints the email so the link can be followed.
- * Production never does: invite and reset emails carry live sign-in tokens,
- * and printing them put working links in the server's logs for anyone who can
- * read them. The admin screens show those links to the admin instead. */
-export async function sendMail(opts: {
+/** Whether anything is configured to send with: the Preferences screen says
+ * so, and the notification mail job skips rather than queues without one. */
+export const mailConfigured = mailProvider !== null
+
+type Mail = {
   to: string; subject: string; text: string
-  /** An HTML copy of the same words. Relays can only tell that an email was
-   * opened when it has an HTML part to carry their tracking image. */
+  /** An HTML copy of the same words. A mail service can only tell that an
+   * email was opened when it has an HTML part to carry its tracking image. */
   html?: string
-  /** `prepared` sends the value exactly as given; nodemailer otherwise
-   * re-encodes a JSON value, and the relay then cannot read it. */
-  headers?: Record<string, string | { prepared: true; value: string }>
-}): Promise<{ delivered: boolean; messageId?: string; error?: string }> {
-  if (!transport) {
+  /** The email log row's id. It is handed to the mail service, which repeats
+   * it in every delivery report about this email. */
+  ref?: string
+}
+type Sent = { delivered: boolean; messageId?: string; error?: string }
+
+async function sendViaResend(mail: Mail): Promise<Sent> {
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${config.RESEND_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      from: config.SMTP_FROM, to: [mail.to], subject: mail.subject, text: mail.text, html: mail.html,
+      tags: mail.ref ? [{ name: 'ac_email_id', value: mail.ref }] : undefined,
+    }),
+    signal: AbortSignal.timeout(20_000),
+  })
+  const body = await res.json().catch(() => null) as { id?: string; message?: string } | null
+  if (!res.ok || !body?.id) throw new Error(body?.message || `Resend answered ${res.status}`)
+  return { delivered: true, messageId: body.id }
+}
+
+export async function sendMail(opts: Mail): Promise<Sent> {
+  if (mailProvider === null) {
     if (isDev) {
       logger.warn({ to: opts.to, subject: opts.subject }, 'SMTP not configured — printing email to console')
       console.log(`\n--- DEV EMAIL ---\nTo: ${opts.to}\nSubject: ${opts.subject}\n\n${opts.text}\n-----------------\n`)
@@ -44,14 +59,19 @@ export async function sendMail(opts: {
     return { delivered: false }
   }
   try {
-    const info = await transport.sendMail({
-      from: config.SMTP_FROM, to: opts.to, subject: opts.subject, text: opts.text, html: opts.html, headers: opts.headers,
+    if (mailProvider === 'resend') return await sendViaResend(opts)
+    const info = await transport!.sendMail({
+      from: config.SMTP_FROM, to: opts.to, subject: opts.subject, text: opts.text, html: opts.html,
+      // SendGrid copies unique_args into every delivery report; other relays
+      // ignore the header. `prepared` sends the JSON as it is: nodemailer
+      // otherwise re-encodes it and SendGrid cannot read it.
+      headers: opts.ref ? { 'X-SMTPAPI': { prepared: true, value: JSON.stringify({ unique_args: { ac_email_id: opts.ref } }) } } : undefined,
     })
     return { delivered: true, messageId: info.messageId }
   } catch (err) {
     // A relay outage must not roll back the invite or the reset that was just
     // written — the caller still has a link to hand over.
-    logger.error({ err, to: opts.to, subject: opts.subject }, 'SMTP delivery failed')
+    logger.error({ err, to: opts.to, subject: opts.subject }, 'email delivery failed')
     // The relay's own words ("550 The from address does not match a verified
     // Sender Identity") are what tells an admin what to fix, so the email log
     // keeps them.

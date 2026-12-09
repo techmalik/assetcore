@@ -5,7 +5,7 @@ import { app } from '../src/app.js'
 import { USERS, ORG_A } from './fixtures.js'
 import { apiAs, uniqueSuffix, withClient, type Api } from './helpers.js'
 import { textToHtml, withoutTokens } from '../src/emailLog.js'
-import { applyEmailEvent, signedBySendGrid } from '../src/routes/webhooks.js'
+import { applyEmailEvent, applyResendEvent, signedBySendGrid, signedBySvix } from '../src/routes/webhooks.js'
 
 // Owner review: "a log of all the emails sent out, and if they are delivered,
 // opened, bounced, failed to deliver etc. and a button to resend", and "let me
@@ -161,6 +161,56 @@ describe('delivery reports from the mail service', () => {
   it('are refused outright while no verification key is configured', async () => {
     const res = await request(app).post('/api/webhooks/sendgrid').send([{ event: 'delivered' }])
     expect(res.status).toBe(503)
+  })
+})
+
+describe('delivery reports from Resend', () => {
+  const statusOf = (id: string) => withClient(async (c) => (await c.query('select * from public.email_log where id = $1', [id])).rows[0])
+
+  it('are matched by the log id sent as a tag, or by the id Resend gave the email', async () => {
+    const [byTag] = await logFor((await invite()).email)
+    expect(await applyResendEvent({ type: 'email.delivered', created_at: new Date().toISOString(), data: { email_id: 'x', tags: { ac_email_id: byTag.id } } })).toBe(true)
+    expect(await statusOf(byTag.id)).toMatchObject({ status: 'delivered' })
+
+    const [byId] = await logFor((await invite()).email)
+    const resendId = `resend-${uniqueSuffix()}`
+    await withClient((c) => c.query('update public.email_log set provider_message_id = $2 where id = $1', [byId.id, resendId]))
+    await applyResendEvent({ type: 'email.opened', created_at: new Date().toISOString(), data: { email_id: resendId } })
+    expect(await statusOf(byId.id)).toMatchObject({ status: 'opened', open_count: 1 })
+  })
+
+  it('record a bounce, a suppressed address and a failure with their reasons', async () => {
+    const at = new Date().toISOString()
+    const [a] = await logFor((await invite()).email)
+    await applyResendEvent({ type: 'email.bounced', created_at: at, data: { tags: { ac_email_id: a.id }, bounce: { message: 'Mailbox does not exist' } } })
+    expect(await statusOf(a.id)).toMatchObject({ status: 'bounced', error: 'Mailbox does not exist' })
+    const [b] = await logFor((await invite()).email)
+    await applyResendEvent({ type: 'email.suppressed', created_at: at, data: { tags: { ac_email_id: b.id }, suppressed: { message: 'On the suppression list' } } })
+    expect(await statusOf(b.id)).toMatchObject({ status: 'dropped', error: 'On the suppression list' })
+    const [c] = await logFor((await invite()).email)
+    await applyResendEvent({ type: 'email.failed', created_at: at, data: { tags: { ac_email_id: c.id }, failed: { reason: 'reached_daily_quota' } } })
+    expect(await statusOf(c.id)).toMatchObject({ status: 'failed', error: 'reached_daily_quota' })
+    expect(await applyResendEvent({ type: 'domain.created', data: {} })).toBe(false)
+  })
+
+  it('are accepted only with a fresh, valid signature', () => {
+    const key = crypto.randomBytes(24)
+    const secret = `whsec_${key.toString('base64')}`
+    const body = Buffer.from('{"type":"email.delivered"}')
+    const ts = String(Math.floor(Date.now() / 1000))
+    const sig = `v1,${crypto.createHmac('sha256', key).update(`msg_1.${ts}.`).update(body).digest('base64')}`
+
+    expect(signedBySvix(secret, 'msg_1', ts, sig, body)).toBe(true)
+    expect(signedBySvix(secret, 'msg_1', ts, `v1,AAAA ${sig}`, body)).toBe(true)
+    expect(signedBySvix(secret, 'msg_2', ts, sig, body)).toBe(false)
+    expect(signedBySvix(secret, 'msg_1', ts, sig, Buffer.from('{"type":"email.opened"}'))).toBe(false)
+    expect(signedBySvix(`whsec_${crypto.randomBytes(24).toString('base64')}`, 'msg_1', ts, sig, body)).toBe(false)
+    // The same report replayed an hour later.
+    expect(signedBySvix(secret, 'msg_1', ts, sig, body, Date.now() + 3_600_000)).toBe(false)
+  })
+
+  it('are refused outright while no signing secret is configured', async () => {
+    expect((await request(app).post('/api/webhooks/resend').send({ type: 'email.delivered' })).status).toBe(503)
   })
 })
 

@@ -30,6 +30,13 @@ const schema = z.object({
   // Without it the reports are refused: an unsigned report could be forged by
   // anyone who knows the address.
   SENDGRID_WEBHOOK_PUBLIC_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  // Resend, used over its HTTP API instead of SMTP when the key is set: the
+  // API answers with the email's id, which is what Resend's delivery reports
+  // name, so each report can be matched to its row in the email log. The
+  // webhook secret (whsec_...) is the signing secret of the webhook created
+  // in Resend for /api/webhooks/resend.
+  RESEND_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  RESEND_WEBHOOK_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 })
 

@@ -39,7 +39,7 @@ const signedBody = express.json({
   verify: (req, _res, buf) => { (req as express.Request & { rawBody?: Buffer }).rawBody = buf },
 })
 const bodyFor = (path: string) =>
-  path === '/api/assets/import' ? importBody : path === '/api/webhooks/sendgrid' ? signedBody : jsonBody
+  path === '/api/assets/import' ? importBody : path.startsWith('/api/webhooks/') ? signedBody : jsonBody
 app.use((req, res, next) => bodyFor(req.path)(req, res, next))
 app.use(pinoHttp({ logger }))
 
