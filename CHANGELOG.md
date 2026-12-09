@@ -5,6 +5,10 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Faster first load.** nginx now sends the app's code compressed (the main
+  script goes from about 900 KB to about 250 KB) and lets browsers keep built
+  files for a year. On a slow server link the sign-in page had stayed blank
+  for up to a minute.
 - **Import creates the names a file needs, for anyone who can import.** The
   import could already create missing locations, sites and categories, but
   only for System Admin, Admin and Manager; everyone else was told to ask an
