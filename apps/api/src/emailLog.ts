@@ -3,6 +3,7 @@ import { logger } from './logger.js'
 import { mailConfigured, sendMail } from './auth/mailer.js'
 import { issueToken, revokeAll } from './auth/tokens.js'
 import { inviteEmail, resetEmail, setPasswordLink } from './emails.js'
+import { renderEmailHtml } from './emailLayout.js'
 
 // Every email the API sends goes through sendLoggedMail, which keeps a row in
 // email_log (0037): who it went to, what it said, and what became of it. The
@@ -32,16 +33,10 @@ export function withoutTokens(text: string): string {
   return text.replace(/token=[A-Za-z0-9_-]+/g, 'token=(hidden)')
 }
 
-const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-
-/** The same words as HTML, links made clickable. A relay can only report that
- * an email was opened when there is an HTML part to carry its tracking image. */
-export function textToHtml(text: string): string {
-  const body = escapeHtml(text)
-    .replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (url) => `<a href="${url}">${url}</a>`)
-    .replace(/\n/g, '<br>\n')
-  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2933">${body}</div>`
-}
+/** The branded HTML copy of an email's words (emailLayout.ts). A relay can
+ * only report that an email was opened when there is an HTML part to carry
+ * its tracking image. */
+export const textToHtml = (text: string, subject?: string) => renderEmailHtml(text, { subject })
 
 export async function sendLoggedMail(mail: LoggedMail): Promise<{ delivered: boolean; logId: string | null }> {
   // A log that cannot be written must not stop the email: the invite or the
@@ -62,7 +57,7 @@ export async function sendLoggedMail(mail: LoggedMail): Promise<{ delivered: boo
   }
 
   const result = await sendMail({
-    to: mail.to, subject: mail.subject, text: mail.text, html: textToHtml(mail.text),
+    to: mail.to, subject: mail.subject, text: mail.text, html: textToHtml(mail.text, mail.subject),
     ref: logId ?? undefined,
   })
 

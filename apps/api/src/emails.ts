@@ -37,13 +37,23 @@ export function inviteEmail(w: Who, link: string) {
 export function memberAddedEmail(w: Who) {
   return {
     subject: `You have been added to ${where(w)}`,
-    text: [hello(w), '', `You have been added to ${where(w)}${asRole(w)}.`, '', `Sign in at ${origin()} with the password you already use for AssetCore.`].join('\n'),
+    text: [
+      hello(w), '',
+      `You have been added to ${where(w)}${asRole(w)}.`, '',
+      `Sign in to AssetCore: ${origin()}`, '',
+      'Use the email address and password you already use for AssetCore.',
+    ].join('\n'),
   }
 }
 
 export function resetEmail(link: string, opts: { selfRequested?: boolean } = {}) {
   return {
     subject: 'Reset your AssetCore password',
-    text: `Reset your password: ${link}\n\nThis link expires in 1 hour.${opts.selfRequested ? " If you didn't request this, ignore this email." : ''}`,
+    text: [
+      'Hello,', '',
+      'We received a request to reset the password for your AssetCore account.', '',
+      `Reset your password: ${link}`, '',
+      `This link works once and expires in 1 hour.${opts.selfRequested ? " If you didn't ask for this, you can ignore this email: your password stays the same." : ''}`,
+    ].join('\n'),
   }
 }

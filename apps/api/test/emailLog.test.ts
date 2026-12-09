@@ -221,7 +221,38 @@ describe('what is stored and sent', () => {
 
   it('sends an HTML copy with working links and nothing unescaped', () => {
     const html = textToHtml('Hello <b>Ada</b>,\nOpen https://app.example/x?a=1&b=2.')
-    expect(html).toContain('Hello &lt;b&gt;Ada&lt;/b&gt;,<br>')
-    expect(html).toContain('<a href="https://app.example/x?a=1&amp;b=2">https://app.example/x?a=1&amp;b=2</a>.')
+    expect(html).toContain('Hello &lt;b&gt;Ada&lt;/b&gt;,')
+    expect(html).toMatch(/<a href="https:\/\/app\.example\/x\?a=1&amp;b=2"[^>]*>app\.example\/x\?a=1&amp;b=2<\/a>\./)
+    expect(html).not.toContain('<b>')
+  })
+
+  it('draws the branded layout: greeting, lead line, a button per short action, steps and footer', () => {
+    const html = textToHtml([
+      'Hello Ada,', '',
+      'You have been added to NGML on AssetCore.', '',
+      '1. Choose your password: https://app.example/reset-password?token=abc',
+      '2. Sign in at https://app.example with your email.', '',
+      'Open it in AssetCore: https://app.example/assets/1', '',
+      '--',
+      'NGML · AssetCore',
+    ].join('\n'), 'Welcome')
+    expect(html).toContain('<title>Welcome</title>')
+    expect(html).toContain('>AssetCore</td>')
+    // The lead line is also the inbox preview.
+    expect(html).toMatch(/display:none[^>]*>You have been added to NGML on AssetCore\./)
+    // Short "Label: URL" lines are buttons; the first is the main one and its
+    // token link is spelled out for clients that block buttons.
+    expect(html).toMatch(/background:#00578f[^>]*>\s*<a href="https:\/\/app\.example\/reset-password\?token=abc"[^>]*>Choose your password<\/a>/)
+    expect(html).toMatch(/<a href="https:\/\/app\.example\/assets\/1"[^>]*>Open it in AssetCore<\/a>/)
+    expect(html).toContain("If the button doesn't work")
+    expect(html).toMatch(/>1<\/div>/)
+    expect(html).toContain('NGML · AssetCore')
+    expect(html).not.toContain('\n--\n')
+  })
+
+  it('keeps a long "label: URL" line as a sentence rather than a giant button', () => {
+    const html = textToHtml('Choose which alerts are emailed to you under Notifications, then Preferences: https://app.example/notifications')
+    expect(html).toContain('Choose which alerts are emailed to you under Notifications, then Preferences: <a href="https://app.example/notifications"')
+    expect(html).not.toContain('padding:12px 24px')
   })
 })
