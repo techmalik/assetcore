@@ -93,10 +93,14 @@ a { text-decoration: none; color: inherit; }
 ::-webkit-scrollbar-thumb { background: var(--n300); border-radius: 2px; }
 
 /* Shared layout */
+/* A notice bar pinned to the top of the window (the licence banner) says how
+   tall it is in --banner-h. The page starts below it and gives up that much
+   height, so the bar sits above the top bar instead of on top of it. */
+body { padding-top: var(--banner-h, 0px); }
 .app-shell {
   display: flex;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100vh - var(--banner-h, 0px));
+  height: calc(100dvh - var(--banner-h, 0px));
   overflow: hidden;
   background: var(--n100);
 }
@@ -353,7 +357,7 @@ a { text-decoration: none; color: inherit; }
 @media (max-width: 768px) {
   .sidebar {
     position: fixed;
-    top: 0; bottom: 0; left: 0;
+    top: var(--banner-h, 0px); bottom: 0; left: 0;
     transform: translateX(-100%);
     transition: transform 0.22s ease, box-shadow 0.22s ease;
     z-index: 100;
@@ -434,7 +438,7 @@ a { text-decoration: none; color: inherit; }
 @media (min-width: 769px) and (max-width: 900px) {
   .sidebar {
     position: fixed;
-    top: 0; bottom: 0; left: 0;
+    top: var(--banner-h, 0px); bottom: 0; left: 0;
     transform: translateX(-100%);
     transition: transform 0.22s ease, box-shadow 0.22s ease;
     z-index: 100;

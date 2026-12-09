@@ -5,6 +5,9 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **The licence notice no longer covers the top bar.** It sits above the
+  search box, the bell and the menu, and the page starts below it, on phones
+  too.
 - **The setup wizard can be finished.** A site or category that already
   existed stopped the last step with "That name is already in use" and every
   retry failed the same way; after a run that did succeed, the dashboard sent
