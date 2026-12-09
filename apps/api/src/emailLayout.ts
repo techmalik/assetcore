@@ -17,7 +17,7 @@ import { config } from './config.js'
 const C = {
   page: '#f1f5f8', card: '#ffffff', border: '#e2e7ea',
   ink: '#1f2225', body: '#3a3e41', muted: '#717578',
-  brand: '#00578f', brandDeep: '#003d68', brandInk: '#002843', brandTint: '#d6ebfa', accent: '#0072b2',
+  brand: '#00578f', brandDeep: '#003d68', brandInk: '#002843', brandTint: '#d6ebfa',
 }
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 
@@ -178,7 +178,7 @@ export function renderEmailHtml(text: string, opts: { subject?: string } = {}): 
 </tr></table>
 </td></tr>
 
-<tr><td style="background:${C.card};border:1px solid ${C.border};border-top:4px solid ${C.accent};border-radius:12px;padding:32px 36px 20px">
+<tr><td style="background:${C.card};border:1px solid ${C.border};border-radius:8px;padding:32px 36px 20px">
 ${html}
 </td></tr>
 
