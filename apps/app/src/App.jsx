@@ -10,6 +10,7 @@ import { ROUTES, canOpen } from './routes'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import OfflineBanner from './components/OfflineBanner.jsx'
 import LicenceBanner from './components/LicenceBanner.jsx'
+import UsageTracker from './components/UsageTracker.jsx'
 import Auth from './pages/Auth.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
@@ -157,6 +158,7 @@ export default function App() {
                 <Routed />
                 <OfflineBanner />
                 <LicenceBanner />
+                <UsageTracker />
               </LocationFilterProvider>
             </SidebarProvider>
           </NotificationsProvider>

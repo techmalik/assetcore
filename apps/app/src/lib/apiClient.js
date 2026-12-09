@@ -158,6 +158,17 @@ export function qs(params = {}) {
   return s ? `?${s}` : ''
 }
 
+/** A POST that outlives the page: used for the last usage report as a tab
+ * closes, when an ordinary request would be cancelled. No retry, no answer. */
+export function sendAndForget(path, body) {
+  if (!accessToken) return
+  fetch(`${BASE}${path}`, {
+    method: 'POST', credentials: 'include', keepalive: true,
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => {})
+}
+
 export const api = {
   get: (path) => request('GET', path),
   post: (path, body) => request('POST', path, body),

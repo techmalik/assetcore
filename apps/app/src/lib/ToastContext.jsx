@@ -1,4 +1,5 @@
 import { createContext, useContext, useCallback, useMemo, useRef, useState } from 'react'
+import { track } from './usage'
 
 const ToastContext = createContext({ toast: { success() {}, error() {}, info() {}, done() {} } })
 
@@ -61,7 +62,9 @@ export function ToastProvider({ children }) {
   const toast = useRef({
     done: (title, detail) => done(title, detail),
     success: (message) => push('success', message),
-    error: (message) => push('error', message),
+    // The message is also noted as usage (lib/usage.js): where people are
+    // shown errors is the first thing worth knowing when improving a screen.
+    error: (message) => { track('error', typeof message === 'string' ? message : 'Error'); return push('error', message) },
     info: (message) => push('info', message),
   }).current
 

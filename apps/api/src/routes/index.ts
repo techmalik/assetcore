@@ -31,6 +31,7 @@ import { escalationsRouter } from './escalations.js'
 import { analyticsRouter } from './analytics.js'
 import { integrityRouter } from './integrity.js'
 import { emailLogRouter } from './emailLog.js'
+import { usageRouter } from './usage.js'
 import { webhooksRouter } from './webhooks.js'
 
 import { filesRouter } from '../files.js'
@@ -88,6 +89,7 @@ apiRouter.use(escalationsRouter)
 apiRouter.use(analyticsRouter)
 apiRouter.use(integrityRouter)
 apiRouter.use(emailLogRouter)
+apiRouter.use(usageRouter)
 apiRouter.use(filesRouter)
 
 // A signed-in member asking for a path that does not exist.

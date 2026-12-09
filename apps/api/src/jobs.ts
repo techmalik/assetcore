@@ -37,6 +37,8 @@ const jobs: Job[] = [
   // Last: escalations read everything the earlier jobs have just settled, so a
   // task that became overdue overnight escalates the same morning.
   { name: 'run_escalations', schedule: '15 7 * * *', run: sqlJob('select public.run_escalations()') },
+  // Usage events (0038) are only useful while recent, and there are many.
+  { name: 'trim_usage_events', schedule: '30 3 * * *', run: sqlJob("delete from public.usage_events where created_at < now() - interval '90 days'") },
   // Every minute: an assignment made at 10:14 is in the assignee's inbox by
   // 10:15, not tomorrow morning.
   { name: 'send_notification_emails', schedule: '* * * * *', run: dispatchNotificationEmails, quiet: true },

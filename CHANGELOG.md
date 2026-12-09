@@ -5,6 +5,12 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Usage.** Admin, Usage shows how the app is used: people active each day,
+  pages opened and the average time on each, pages nobody opened, what people
+  search for, the buttons pressed most, the errors people were shown and
+  where, and each person's activity step by step. Recorded per named person,
+  kept for 90 days, and separate from the audit log. The sign-in page says
+  that activity is recorded. Migration 0038.
 - **Crawlers and automated tools are kept out.** Every crawler is asked not to
   index, archive or train on the app (`robots.txt`, `X-Robots-Tag`, meta tag).
   AI crawlers, site copiers and scripted browsers are refused by nginx and by

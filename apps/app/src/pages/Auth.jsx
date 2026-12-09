@@ -80,6 +80,11 @@ export default function Auth() {
             {SUPPORT_EMAIL && <> · <a href={`mailto:${SUPPORT_EMAIL}`} style={{color:'var(--b600)'}}>{SUPPORT_EMAIL}</a></>}
           </div>
         </div>
+        {/* People are told, where they sign in, that what they do is
+            recorded (the audit log and Admin, Usage). */}
+        <p style={{margin:0,padding:'12px 32px 16px',borderTop:'var(--bdr)',fontSize:11,lineHeight:1.5,color:'var(--n500)',textAlign:'center'}}>
+          What you do in AssetCore is recorded: changes for the audit trail, and pages opened, searches and buttons pressed to help improve the app.
+        </p>
       </form>
     </div>
   )
