@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { withOrgContext } from '../../db.js'
-import { claimsFromReq, effectiveRole } from '../../claims.js'
+import { claimsFromReq, effectiveRole, isOwner } from '../../claims.js'
 import { requireCap, requireAnyCap, can } from '../../middleware/rbac.js'
 import { ROLE_RANK } from '@assetcore/rbac'
 import { loadApproval } from '../../approvalRouting.js'
@@ -83,8 +83,11 @@ readRouter.get('/approvals/approvers', requireAnyCap('approval:create', 'approva
        from public.memberships m
        join public.users u on u.id = m.user_id
        left join public.roles r on r.key = m.role_key
-       where m.org_id = current_org_id() and m.status = 'active' and m.user_id <> $1`,
-      [req.claims!.sub]
+       where m.org_id = current_org_id() and m.status = 'active' and m.user_id <> $1
+         and ($2 or m.role_key <> 'owner')`,
+      // System Admins are not offered as approvers to anyone else, as in
+      // Users & Roles. Approval rules that route to them still do.
+      [req.claims!.sub, isOwner(req)]
     )
     return { members: rows, lineManagerId: (me[0]?.manager_id as string | null) ?? null }
   })

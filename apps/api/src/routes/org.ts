@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { withOrgContext, withOwnerTx } from '../db.js'
-import { claimsFromReq } from '../claims.js'
+import { claimsFromReq, isOwner } from '../claims.js'
 import { requireCap } from '../middleware/rbac.js'
 import { buildSet } from '../sqlUtil.js'
 import { auditFromReq } from '../audit.js'
@@ -30,14 +30,17 @@ orgRouter.get('/org', async (req, res) => {
 
 // Lightweight active-member roster for assignee/operator pickers — readable by
 // any active member (unlike /org/members, which is owner-only management).
+// System Admins are offered to System Admins only, as in Users & Roles: for
+// everyone else they are left out of assignee and operator pickers.
 orgRouter.get('/org/users', async (req, res) => {
   const rows = await withOrgContext(claimsFromReq(req), (c) =>
     c.query(
       `select u.id, u.full_name, u.email
        from public.memberships m
        join public.users u on u.id = m.user_id
-       where m.org_id = current_org_id() and m.status = 'active'
-       order by u.full_name asc`
+       where m.org_id = current_org_id() and m.status = 'active' and ($1 or m.role_key <> 'owner')
+       order by u.full_name asc`,
+      [isOwner(req)]
     ).then((r) => r.rows)
   )
   res.json(rows)

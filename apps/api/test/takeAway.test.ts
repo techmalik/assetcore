@@ -97,4 +97,18 @@ describe('System Admins, as an Admin sees them', () => {
     const invite = await admin.post('/api/org/members/invite').send({ email: `x-${Date.now()}@test.assetcore.local`, full_name: 'X', role_key: 'owner' })
     expect(invite.status).toBe(403)
   })
+
+  it('are left out of the assignee and approver pickers', async () => {
+    await setMembership('admin')
+    const admin = await apiAs(ME.email)
+    const owner = await apiAs(USERS.ownerA.email)
+    const ownerIds: string[] = [USERS.ownerA.id, USERS.revocable.id]
+    const users = (await admin.get('/api/org/users')).body as Array<{ id: string }>
+    expect(users.length).toBeGreaterThan(0)
+    expect(users.some((u) => ownerIds.includes(u.id))).toBe(false)
+    expect(((await owner.get('/api/org/users')).body as Array<{ id: string }>).some((u) => u.id === USERS.revocable.id)).toBe(true)
+    const approvers = (await admin.get('/api/approvals/approvers')).body as Array<{ role_key: string }>
+    expect(approvers.some((a) => a.role_key === 'owner')).toBe(false)
+    expect(((await owner.get('/api/approvals/approvers')).body as Array<{ role_key: string }>).some((a) => a.role_key === 'owner')).toBe(true)
+  })
 })

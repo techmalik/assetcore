@@ -13,8 +13,9 @@ first licensed release shipped to a client (NGML).
   request, not their next sign-in: every request now reads the person's
   current access. Migration 0039.
 - **System Admins hidden from Admins.** Anyone who is not a System Admin no
-  longer sees System Admin accounts in Users & Roles or in Usage, and is not
-  offered the System Admin role.
+  longer sees System Admin accounts in Users & Roles, in Usage, or in the
+  assignee, operator and approver pickers, and is not offered the System
+  Admin role.
 - **Delete or restore ticked assets.** With assets ticked in the register, a
   System Admin or Admin can delete them in one press, after a confirmation.
   They move to Archived, where ticking them offers Restore. Each is audited.
