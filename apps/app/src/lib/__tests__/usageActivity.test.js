@@ -17,6 +17,9 @@ describe('an activity entry', () => {
     expect(activityText(usage({ kind: 'click', path: '/assets', label: 'Add asset' }))).toBe('Pressed “Add asset”')
     expect(activityText(usage({ kind: 'search', path: '/assets', label: 'valve' }))).toBe('Searched for “valve”')
     expect(activityText(usage({ kind: 'error', path: '/assets', label: 'Could not save' }))).toBe('Was shown “Could not save”')
+    expect(activityText(usage({ kind: 'print_screen', path: '/assets' }))).toBe('Pressed Print Screen')
+    expect(activityText(usage({ kind: 'print', path: '/assets' }))).toBe('Printed the page or saved it as PDF')
+    expect(activityText(usage({ kind: 'copy', path: '/assets', label: '42 characters' }))).toBe('Copied text (42 characters)')
   })
 
   it('names the page for usage and the kind of record for a change', () => {

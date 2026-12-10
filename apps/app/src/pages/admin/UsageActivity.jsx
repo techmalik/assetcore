@@ -22,6 +22,9 @@ const KINDS = [
   ['click', 'Pressed a button'],
   ['search', 'Searched'],
   ['error', 'Was shown an error'],
+  ['print_screen', 'Pressed Print Screen'],
+  ['print', 'Printed or saved as PDF'],
+  ['copy', 'Copied text'],
   ['change', 'Changed something'],
   ['sign_in', 'Signed in or out'],
 ]
@@ -39,6 +42,9 @@ export function activityText(e) {
   if (e.kind === 'page_view') return `Opened ${pageName(e.path)}${e.duration_ms != null ? ` for ${timeSpent(Math.round(e.duration_ms / 1000))}` : ''}`
   if (e.kind === 'click') return `Pressed “${e.label}”`
   if (e.kind === 'search') return `Searched for “${e.label}”`
+  if (e.kind === 'print_screen') return 'Pressed Print Screen'
+  if (e.kind === 'print') return 'Printed the page or saved it as PDF'
+  if (e.kind === 'copy') return `Copied text${e.label ? ` (${e.label})` : ''}`
   return `Was shown “${e.label}”`
 }
 

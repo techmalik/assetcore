@@ -44,6 +44,8 @@ function Section({ title, hint, children }) {
   )
 }
 
+const CAPTURE_LABELS = { print_screen: 'Pressed Print Screen', print: 'Printed or saved as PDF', copy: 'Copied text' }
+
 const Nothing = ({ children }) => <div style={{ padding: '18px 14px', fontSize: 12, color: 'var(--n400)' }}>{children}</div>
 
 /** People active each day, as bars. The table below it carries the numbers. */
@@ -65,7 +67,7 @@ export default function UsageTab() {
   // Overview: totals. Activity: what each person did, step by step.
   const [view, setView] = useState('overview')
   const [follow, setFollow] = useState(null)
-  const openPerson = (p) => { setFollow({ user_id: p.user_id }); setView('activity') }
+  const openPerson = (p, kind) => { setFollow({ user_id: p.user_id, ...(kind ? { kind } : {}) }); setView('activity') }
   const { data, loading, error, reload } = useResource(
     () => usageSummary(days), [days],
     { initial: null, keepPrevious: true, errorFallback: 'Could not load usage.' },
@@ -86,7 +88,7 @@ export default function UsageTab() {
     return (
       <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         {strip}
-        <UsageActivity key={follow?.user_id || 'all'} initial={follow || {}} />
+        <UsageActivity key={follow ? `${follow.user_id}|${follow.kind || ''}` : 'all'} initial={follow || {}} />
       </div>
     )
   }
@@ -97,7 +99,7 @@ export default function UsageTab() {
     <div style={{ flex: 1, overflowY: 'auto', background: 'var(--n50)' }}>
       <div style={{ padding: '12px 24px', borderBottom: 'var(--bdr)', background: 'var(--n0)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ fontSize: 12, color: 'var(--n500)', flex: 1, minWidth: 220 }}>
-          How people use AssetCore: pages opened, searches, buttons pressed and errors shown. Kept for 90 days. Only a System Admin or Admin can see this.
+          How people use AssetCore: pages opened, searches, buttons pressed, errors shown, and signs of a page being captured. Kept for 90 days. Only a System Admin or Admin can see this.
         </div>
         <select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period"
           style={{ height: 30, fontSize: 12, padding: '0 8px', border: '1px solid var(--n200)', borderRadius: 3, background: 'var(--n0)', color: 'var(--n700)' }}>
@@ -118,6 +120,7 @@ export default function UsageTab() {
               <Card label="Pages opened" value={s.totals.page_views} hint={`in ${s.days === 1 ? 'the last day' : `${s.days} days`}`} />
               <Card label="Searches" value={s.totals.searches} />
               <Card label="Errors shown" value={s.totals.errors} hint="messages people saw" />
+              <Card label="Captures" value={s.totals.captures ?? 0} hint="Print Screen, print, copy" />
             </div>
 
             <Section title="People active each day">
@@ -177,16 +180,36 @@ export default function UsageTab() {
               </Section>
             </div>
 
+            <Section title="Signs a page was captured" hint="Print Screen pressed, a page printed or saved as PDF, or text copied (its length only). A screenshot taken with the computer's or phone's own tools is not seen by the browser, so this is not a complete record. Print Screen is seen on Windows only, and not always.">
+              {s.captures?.length ? (
+                <div className="table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead><tr style={{ background: 'var(--n50)' }}><th style={th}>Person</th><th style={th}>What</th><th style={th}>Page</th><th style={thNum}>Times</th><th style={thNum}>Last</th><th style={th} /></tr></thead>
+                  <tbody>{s.captures.map((c) => (
+                    <tr key={`${c.user_id}|${c.kind}|${c.path}`}>
+                      <td style={td}><div style={{ fontWeight: 500 }}>{c.full_name || c.email}</div>{c.full_name && <div style={{ fontSize: 11, color: 'var(--n500)' }}>{c.email}</div>}</td>
+                      <td style={td}>{CAPTURE_LABELS[c.kind] || c.kind}</td>
+                      <td style={{ ...td, color: 'var(--n500)' }}>{pageName(c.path)}</td>
+                      <td style={num}>{c.times}</td><td style={num}>{when(c.last_at)}</td>
+                      <td style={{ ...td, textAlign: 'right' }}>
+                        <button type="button" onClick={() => openPerson(c, c.kind)} style={{ height: 24, padding: '0 8px', border: '1px solid var(--n200)', borderRadius: 3, background: 'var(--n0)', fontSize: 11, color: 'var(--n600)', cursor: 'pointer' }}>Activity</button>
+                      </td>
+                    </tr>
+                  ))}</tbody>
+                </table></div>
+              ) : <Nothing>None in this period.</Nothing>}
+            </Section>
+
             <Section title="People" hint="Click a person to see what they did, step by step.">
               {s.people.length ? (
                 <div className="table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead><tr style={{ background: 'var(--n50)' }}><th style={th}>Person</th><th style={th}>Role</th><th style={thNum}>Last active</th><th style={thNum}>Days active</th><th style={thNum}>Pages opened</th><th style={thNum}>Errors shown</th><th style={th} /></tr></thead>
+                  <thead><tr style={{ background: 'var(--n50)' }}><th style={th}>Person</th><th style={th}>Role</th><th style={thNum}>Last active</th><th style={thNum}>Days active</th><th style={thNum}>Pages opened</th><th style={thNum}>Errors shown</th><th style={thNum}>Captures</th><th style={th} /></tr></thead>
                   <tbody>{s.people.map((p) => (
                     <tr key={p.user_id} onClick={() => openPerson(p)} style={{ cursor: 'pointer' }}>
                       <td style={td}><div style={{ fontWeight: 500 }}>{p.full_name || p.email}</div>{p.full_name && <div style={{ fontSize: 11, color: 'var(--n500)' }}>{p.email}</div>}</td>
                       <td style={{ ...td, color: 'var(--n600)' }}>{ROLE_LABELS[p.role_key] || p.role_key || ''}</td>
                       <td style={num}>{when(p.last_seen)}</td><td style={num}>{p.days_active}</td><td style={num}>{p.page_views}</td>
                       <td style={{ ...num, color: p.errors ? 'var(--srt)' : 'var(--n400)' }}>{p.errors}</td>
+                      <td style={{ ...num, color: p.captures ? 'var(--sat)' : 'var(--n400)' }}>{p.captures ?? 0}</td>
                       <td style={{ ...td, textAlign: 'right' }}>
                         <button type="button" onClick={(e) => { e.stopPropagation(); openPerson(p) }} style={{ height: 24, padding: '0 8px', border: '1px solid var(--n200)', borderRadius: 3, background: 'var(--n0)', fontSize: 11, color: 'var(--n600)', cursor: 'pointer' }}>Activity</button>
                       </td>

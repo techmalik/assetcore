@@ -11,7 +11,7 @@ export const usageRouter = Router()
 // the totals. Kept apart from the audit log, which records changes.
 
 const event = z.object({
-  kind: z.enum(['page_view', 'click', 'search', 'error']),
+  kind: z.enum(['page_view', 'click', 'search', 'error', 'print_screen', 'print', 'copy']),
   path: z.string().min(1).max(200),
   label: z.string().max(200).optional(),
   duration_ms: z.number().int().min(0).max(24 * 60 * 60 * 1000).optional(),
@@ -61,13 +61,14 @@ usageRouter.get('/usage/summary', usageGate, async (req, res) => {
   const out = await withOrgContext(claimsFromReq(req), async (c) => {
     const since = `created_at >= now() - make_interval(days => $1)`
     const q = <T>(sql: string) => c.query(sql, [n]).then((r) => r.rows as T[])
-    const [totals, daily, pages, errors, searches, clicks, people] = await Promise.all([
+    const [totals, daily, pages, errors, searches, clicks, people, captures] = await Promise.all([
       q(`select count(distinct user_id) filter (where created_at >= date_trunc('day', now()))::int as active_today,
                 count(distinct user_id) filter (where created_at >= now() - interval '7 days')::int as active_week,
                 count(distinct user_id)::int as active_period,
                 count(*) filter (where kind = 'page_view')::int as page_views,
                 count(*) filter (where kind = 'error')::int as errors,
-                count(*) filter (where kind = 'search')::int as searches
+                count(*) filter (where kind = 'search')::int as searches,
+                count(*) filter (where kind in ('print_screen', 'print', 'copy'))::int as captures
            from public.usage_events where ${since}${hideOwners(req, 'usage_events')}`),
       q(`select to_char(date_trunc('day', created_at), 'YYYY-MM-DD') as day,
                 count(distinct user_id)::int as users,
@@ -92,14 +93,21 @@ usageRouter.get('/usage/summary', usageGate, async (req, res) => {
                 max(e.created_at) as last_seen,
                 count(*) filter (where e.kind = 'page_view')::int as page_views,
                 count(distinct date_trunc('day', e.created_at))::int as days_active,
-                count(*) filter (where e.kind = 'error')::int as errors
+                count(*) filter (where e.kind = 'error')::int as errors,
+                count(*) filter (where e.kind in ('print_screen', 'print', 'copy'))::int as captures
            from public.usage_events e
            join public.users u on u.id = e.user_id
            left join public.memberships m on m.user_id = e.user_id and m.org_id = e.org_id
           where e.${since}${hideOwners(req, 'e')}
           group by u.id, u.full_name, u.email, m.role_key order by last_seen desc limit 200`),
+      // Who pressed Print Screen, printed or copied text, on which page.
+      q(`select e.user_id, u.full_name, u.email, e.kind, e.path, count(*)::int as times, max(e.created_at) as last_at
+           from public.usage_events e
+           join public.users u on u.id = e.user_id
+          where e.kind in ('print_screen', 'print', 'copy') and e.${since}${hideOwners(req, 'e')}
+          group by e.user_id, u.full_name, u.email, e.kind, e.path order by last_at desc limit 100`),
     ])
-    return { totals: totals[0], daily, pages, errors, searches, clicks, people }
+    return { totals: totals[0], daily, pages, errors, searches, clicks, people, captures }
   })
   res.json({ days: n, ...out })
 })
@@ -111,7 +119,7 @@ const timeline = z.object({
   user_id: z.string().uuid().optional().catch(undefined),
   // Part of a name or email address.
   person: z.string().min(1).max(120).optional().catch(undefined),
-  kind: z.enum(['page_view', 'click', 'search', 'error', 'change', 'sign_in']).optional().catch(undefined),
+  kind: z.enum(['page_view', 'click', 'search', 'error', 'print_screen', 'print', 'copy', 'change', 'sign_in']).optional().catch(undefined),
   path: z.string().min(1).max(200).optional().catch(undefined),
   // Part of a button's text, a search, an error message or a record's name.
   text: z.string().min(1).max(120).optional().catch(undefined),

@@ -152,4 +152,21 @@ describe('usage', () => {
       await withClient((c) => c.query("update public.memberships set extra_caps = '{}' where user_id = $1", [USERS.opsManagerA.id]))
     }
   })
+
+  it('records signs of a page being captured, and shows them in the summary', async () => {
+    const viewer = await apiAs(USERS.viewerA.email)
+    const owner = await apiAs(USERS.ownerA.email)
+    const page = `/capture-${Date.now()}`
+    const sent = await viewer.post('/api/usage').send({ events: [
+      { kind: 'print_screen', path: page }, { kind: 'print', path: page }, { kind: 'copy', path: page, label: '12 characters' }, { kind: 'copy', path: page, label: '3 characters' },
+    ] })
+    expect(sent.status).toBeLessThan(300)
+    const s = (await owner.get('/api/usage/summary?days=1')).body
+    const mine = s.captures.filter((c: { path: string }) => c.path === page)
+    expect(mine.map((c: { kind: string; times: number }) => [c.kind, c.times]).sort()).toEqual([['copy', 2], ['print', 1], ['print_screen', 1]])
+    expect(s.totals.captures).toBeGreaterThanOrEqual(4)
+    expect(s.people.find((p: { user_id: string }) => p.user_id === USERS.viewerA.id).captures).toBeGreaterThanOrEqual(4)
+    const act = (await owner.get(`/api/usage/activity?user_id=${USERS.viewerA.id}&kind=copy&path=${encodeURIComponent(page)}`)).body
+    expect(act.total).toBe(2)
+  })
 })

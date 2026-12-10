@@ -56,4 +56,18 @@ describe('usage notes', () => {
     expect(api.post).not.toHaveBeenCalled()
     expect(pendingUsage()).toHaveLength(0)
   })
+
+  it('notes Print Screen once per press, printing, and the length of copied text but never the text', () => {
+    stop = startUsage()
+    document.body.innerHTML = '<p id="p">Serial 12345</p>'
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'PrintScreen' }))
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'PrintScreen' }))
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'a' }))
+    window.dispatchEvent(new Event('beforeprint'))
+    const range = document.createRange(); range.selectNodeContents(document.getElementById('p'))
+    window.getSelection().removeAllRanges(); window.getSelection().addRange(range)
+    document.dispatchEvent(new Event('copy'))
+    expect(pendingUsage().map((e) => [e.kind, e.label])).toEqual([['print_screen', undefined], ['print', undefined], ['copy', '12 characters']])
+    expect(JSON.stringify(pendingUsage())).not.toContain('12345')
+  })
 })

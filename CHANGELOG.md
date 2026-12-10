@@ -5,6 +5,13 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Signs a page was captured, in Usage.** Usage now notes when someone
+  presses Print Screen (seen on Windows only, and not always), prints a page
+  or saves it as PDF, or copies text (its length only, never the text). A new
+  "Signs a page was captured" section and a Captures column show who and
+  where; the activity list can be filtered to each. A screenshot taken with
+  the computer's or phone's own tools is not seen by the browser, so this is
+  not a complete record. Migration 0040.
 - **New versions show on a normal refresh.** The server tells browsers to
   check the app's main page on every load, so after a deploy people no longer
   need a hard refresh.

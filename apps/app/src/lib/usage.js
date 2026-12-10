@@ -8,6 +8,13 @@ import { api, getAccessToken, sendAndForget } from './apiClient'
 // Only what the person could already see is noted: the text of the button
 // they pressed, the page they were on, the error they were shown. What is
 // typed into a form is never read, with one exception: search boxes.
+//
+// Also noted, as signs that a page was captured: the Print Screen key,
+// printing (or saving as PDF), and copying text, by its length only, never
+// the text. A browser does not see a screenshot taken with the system's own
+// tools (a Mac's Cmd+Shift+4, Snipping Tool, a phone), so these are signs,
+// not a complete record. Print Screen reaches the browser on Windows only,
+// and not always.
 
 const SEND_EVERY_MS = 15_000
 const MAX_QUEUE = 200
@@ -70,12 +77,30 @@ export function startUsage() {
     typing = setTimeout(() => { const term = box.value.trim(); if (term.length >= 2) track('search', term) }, 1500)
   }
 
+  // Print Screen. Windows often sends only the key's release, so both are
+  // watched and one press is noted once.
+  let lastKey = 0
+  const onKey = (e) => {
+    if (e.key !== 'PrintScreen' || Date.now() - lastKey < 1000) return
+    lastKey = Date.now()
+    track('print_screen')
+  }
+  const onPrint = () => track('print')
+  const onCopy = () => {
+    const n = String(window.getSelection?.() ?? '').length
+    if (n) track('copy', `${n} characters`)
+  }
+
   // The last report as the tab is hidden or closed.
   const onHide = () => { if (document.visibilityState === 'hidden') { const body = take(); if (body) sendAndForget('/usage', body) } }
 
   document.addEventListener('click', onClick, true)
   document.addEventListener('input', onInput, true)
   document.addEventListener('visibilitychange', onHide)
+  document.addEventListener('keydown', onKey, true)
+  document.addEventListener('keyup', onKey, true)
+  window.addEventListener('beforeprint', onPrint)
+  document.addEventListener('copy', onCopy, true)
   const timer = setInterval(flush, SEND_EVERY_MS)
   return () => {
     flush()
@@ -85,6 +110,10 @@ export function startUsage() {
     document.removeEventListener('click', onClick, true)
     document.removeEventListener('input', onInput, true)
     document.removeEventListener('visibilitychange', onHide)
+    document.removeEventListener('keydown', onKey, true)
+    document.removeEventListener('keyup', onKey, true)
+    window.removeEventListener('beforeprint', onPrint)
+    document.removeEventListener('copy', onCopy, true)
   }
 }
 

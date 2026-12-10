@@ -38,3 +38,5 @@
 | 34 | Make someone Admin but take away Usage and Audit Log (a Take away list) | Done. System Admin only; enforced on every request. |
 | 35 | Admins must not add System Admins or see them in the list | Done. Also left out of Usage. The audit log still shows what System Admins did. |
 | 36 | Hide System Admins from the pickers too | Done: assignee, operator and approver pickers. An approval rule that routes to the System Admin role still reaches them. |
+| 37 | Main page not kept by browsers after a deploy | Done: index pages sent no-cache. |
+| 38 | Show in Usage if someone took a screenshot | Done as signs: Print Screen (Windows), print or PDF, copied text length. True screenshots cannot be seen by a browser. |
