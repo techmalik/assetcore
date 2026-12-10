@@ -5,6 +5,9 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **New versions show on a normal refresh.** The server tells browsers to
+  check the app's main page on every load, so after a deploy people no longer
+  need a hard refresh.
 - **Take away.** A System Admin can now take away what a person's role
   normally gives, for example make someone an Admin without Usage or the Audit
   Log. In Users & Roles, Access (or when inviting), under "Take away". Only
