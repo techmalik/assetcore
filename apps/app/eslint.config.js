@@ -47,8 +47,9 @@ export default [
   },
   {
     // AuthContext builds useCan() on can(); the Admin permissions matrix shows
-    // what each role grants on its own, before any per-user grant.
-    files: ['src/lib/AuthContext.jsx', 'src/lib/rbac.js', 'src/pages/admin/UsersTab.jsx'],
+    // what each role grants on its own, before any per-user grant, and the
+    // Take away list offers what a member's role gives (not the viewer's).
+    files: ['src/lib/AuthContext.jsx', 'src/lib/rbac.js', 'src/pages/admin/UsersTab.jsx', 'src/pages/admin/accessFields.jsx'],
     rules: { 'no-restricted-imports': 'off' },
   },
 ]

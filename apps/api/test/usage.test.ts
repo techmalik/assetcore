@@ -144,7 +144,7 @@ describe('usage', () => {
       for (const url of ['/api/usage/summary', '/api/usage/activity']) {
         const res = await manager.get(url)
         expect(res.status).toBe(403)
-        expect(res.body.error).toBe('admins_only')
+        expect(res.body.capability).toBe('usage:read')
       }
       // Their own activity is still recorded.
       expect((await manager.post('/api/usage').send({ events: [{ kind: 'click', path: '/x', label: 'Y' }] })).status).toBe(204)

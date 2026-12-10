@@ -1,8 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { withOrgContext } from '../db.js'
-import type { NextFunction, Request, Response } from 'express'
-import { claimsFromReq, effectiveRole } from '../claims.js'
+import { claimsFromReq, isOwner } from '../claims.js'
 import { requireCap } from '../middleware/rbac.js'
 
 export const usageRouter = Router()
@@ -43,19 +42,21 @@ usageRouter.post('/usage', async (req, res) => {
   res.status(204).end()
 })
 
-// Reading usage shows what named colleagues do all day, so it is for the two
-// administrator roles only. user:manage alone is not enough: it can be granted
-// to anyone as an extra permission, and that grant is meant for inviting
-// people, not for watching them.
-function adminsOnly(req: Request, res: Response, next: NextFunction): void {
-  const role = effectiveRole(req)
-  if (role !== 'owner' && role !== 'admin') { res.status(403).json({ error: 'admins_only' }); return }
-  next()
-}
+// Reading usage shows what named colleagues do all day. usage:read belongs to
+// the System Admin and Admin roles only and cannot be granted as an extra, so
+// user:manage granted to someone else for inviting people is not enough; a
+// System Admin can also take it away from one Admin.
+const usageGate = requireCap('usage:read')
+
+// System Admins' own activity is shown to System Admins only, as their
+// accounts are in Users & Roles: an Admin reads how the people they manage use
+// the app, not what the System Admin does.
+const hideOwners = (req: import('express').Request, alias: string) => isOwner(req) ? '' :
+  ` and not exists (select 1 from public.memberships om where om.user_id = ${alias}.user_id and om.org_id = current_org_id() and om.role_key = 'owner')`
 
 const days = (v: unknown) => Math.min(Math.max(Number(v) || 30, 1), 90)
 
-usageRouter.get('/usage/summary', requireCap('user:manage'), adminsOnly, async (req, res) => {
+usageRouter.get('/usage/summary', usageGate, async (req, res) => {
   const n = days(req.query.days)
   const out = await withOrgContext(claimsFromReq(req), async (c) => {
     const since = `created_at >= now() - make_interval(days => $1)`
@@ -67,25 +68,25 @@ usageRouter.get('/usage/summary', requireCap('user:manage'), adminsOnly, async (
                 count(*) filter (where kind = 'page_view')::int as page_views,
                 count(*) filter (where kind = 'error')::int as errors,
                 count(*) filter (where kind = 'search')::int as searches
-           from public.usage_events where ${since}`),
+           from public.usage_events where ${since}${hideOwners(req, 'usage_events')}`),
       q(`select to_char(date_trunc('day', created_at), 'YYYY-MM-DD') as day,
                 count(distinct user_id)::int as users,
                 count(*) filter (where kind = 'page_view')::int as page_views
-           from public.usage_events where ${since} group by 1 order by 1`),
+           from public.usage_events where ${since}${hideOwners(req, 'usage_events')} group by 1 order by 1`),
       q(`select path, count(*)::int as views, count(distinct user_id)::int as users,
                 round(avg(duration_ms) filter (where duration_ms is not null) / 1000.0)::int as avg_seconds,
                 max(created_at) as last_at
-           from public.usage_events where kind = 'page_view' and ${since}
+           from public.usage_events where kind = 'page_view' and ${since}${hideOwners(req, 'usage_events')}
           group by path order by views desc limit 60`),
       q(`select label, count(*)::int as times, count(distinct user_id)::int as users,
                 (array_agg(distinct path))[1:3] as paths, max(created_at) as last_at
-           from public.usage_events where kind = 'error' and label is not null and ${since}
+           from public.usage_events where kind = 'error' and label is not null and ${since}${hideOwners(req, 'usage_events')}
           group by label order by times desc limit 25`),
       q(`select lower(label) as label, count(*)::int as times, count(distinct user_id)::int as users
-           from public.usage_events where kind = 'search' and label is not null and ${since}
+           from public.usage_events where kind = 'search' and label is not null and ${since}${hideOwners(req, 'usage_events')}
           group by 1 order by times desc limit 25`),
       q(`select path, label, count(*)::int as times, count(distinct user_id)::int as users
-           from public.usage_events where kind = 'click' and label is not null and ${since}
+           from public.usage_events where kind = 'click' and label is not null and ${since}${hideOwners(req, 'usage_events')}
           group by path, label order by times desc limit 40`),
       q(`select u.id as user_id, u.full_name, u.email, m.role_key,
                 max(e.created_at) as last_seen,
@@ -95,7 +96,7 @@ usageRouter.get('/usage/summary', requireCap('user:manage'), adminsOnly, async (
            from public.usage_events e
            join public.users u on u.id = e.user_id
            left join public.memberships m on m.user_id = e.user_id and m.org_id = e.org_id
-          where e.${since}
+          where e.${since}${hideOwners(req, 'e')}
           group by u.id, u.full_name, u.email, m.role_key order by last_seen desc limit 200`),
     ])
     return { totals: totals[0], daily, pages, errors, searches, clicks, people }
@@ -122,7 +123,7 @@ const timeline = z.object({
  * pressed and were shown, together with what they changed and when they
  * signed in. Everyone's, or narrowed to a person, a kind, a page, some text,
  * or a range of days. */
-usageRouter.get('/usage/activity', requireCap('user:manage'), adminsOnly, async (req, res) => {
+usageRouter.get('/usage/activity', usageGate, async (req, res) => {
   // The screen shows the last 500. An export asks for more, up to 5,000.
   const limit = Math.min(Number(req.query.limit) || 500, req.query.export === '1' ? 5000 : 500)
   const offset = Math.max(Number(req.query.offset) || 0, 0)
@@ -138,6 +139,7 @@ usageRouter.get('/usage/activity', requireCap('user:manage'), adminsOnly, async 
   if (f.from) add('x.created_at >= $?::date', f.from)
   // `to` is a date, so it includes the whole of that day.
   if (f.to) add("x.created_at < ($?::date + interval '1 day')", f.to)
+  if (!isOwner(req)) clauses.push(hideOwners(req, 'x').replace(/^ and /, ''))
   const where = clauses.length ? `where ${clauses.join(' and ')}` : ''
 
   const out = await withOrgContext(claimsFromReq(req), async (c) => {

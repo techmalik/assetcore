@@ -105,14 +105,14 @@ export async function eligibleAssignee(
 ): Promise<{ id: string; full_name: string | null } | null> {
   if (requesterId && assigneeId === requesterId) return null
   const { rows } = await c.query(
-    `select u.id, u.full_name, m.role_key, m.extra_caps
+    `select u.id, u.full_name, m.role_key, m.extra_caps, m.removed_caps
      from public.memberships m
      join public.users u on u.id = m.user_id
      where m.org_id = current_org_id() and m.user_id = $1 and m.status = 'active'`,
     [assigneeId]
   )
   const m = rows[0]
-  if (!m || !can(m.role_key, 'approval:decide', m.extra_caps ?? [])) return null
+  if (!m || !can(m.role_key, 'approval:decide', m.extra_caps ?? [], m.removed_caps ?? [])) return null
   return { id: m.id, full_name: m.full_name }
 }
 

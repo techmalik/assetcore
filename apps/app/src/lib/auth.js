@@ -81,15 +81,15 @@ export function onAuthStateChange(cb) {
 }
 
 export function getOrgRole(session) {
-  if (!session?.access_token) return { orgId: null, roleKey: null, extraCaps: [] }
+  if (!session?.access_token) return { orgId: null, roleKey: null, extraCaps: [], removedCaps: [] }
   const c = decodeJwt(session.access_token)
   // A token marked `mcp` belongs to someone who still has to choose their own
   // password, and the server refuses it on every organisation route. Reporting
   // no organisation until then keeps the app from loading the organisation
   // and its sites behind the change screen, only to be refused. The token
   // issued by the password change carries no mark, so they load then.
-  if (c.mcp === true) return { orgId: null, roleKey: c.role_key ?? null, extraCaps: c.extra_caps ?? [] }
-  return { orgId: c.org_id ?? null, roleKey: c.role_key ?? null, extraCaps: c.extra_caps ?? [] }
+  if (c.mcp === true) return { orgId: null, roleKey: c.role_key ?? null, extraCaps: c.extra_caps ?? [], removedCaps: c.removed_caps ?? [] }
+  return { orgId: c.org_id ?? null, roleKey: c.role_key ?? null, extraCaps: c.extra_caps ?? [], removedCaps: c.removed_caps ?? [] }
 }
 
 // --- email/password ---------------------------------------------------------

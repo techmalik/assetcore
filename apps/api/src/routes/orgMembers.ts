@@ -5,7 +5,7 @@ import type { PoolClient } from 'pg'
 import { withOrgContext, withOwnerTx } from '../db.js'
 import { claimsFromReq, isOwner } from '../claims.js'
 import { config } from '../config.js'
-import { requireCap, GRANTABLE_CAPS, ROLE_KEYS } from '../middleware/rbac.js'
+import { requireCap, GRANTABLE_CAPS, REMOVABLE_CAPS, ROLE_KEYS } from '../middleware/rbac.js'
 import { auditFromReq } from '../audit.js'
 import { buildSet } from '../sqlUtil.js'
 import { hashPassword } from '../auth/passwords.js'
@@ -28,6 +28,9 @@ const scopeSchema = z.object({
   site_scope: z.array(z.string().uuid()).nullable().optional(),
   location_scope: z.array(z.string().uuid()).nullable().optional(),
   extra_caps: z.array(z.enum(GRANTABLE_CAPS)).optional(),
+  // What this person's role gives but they may not do. Set by a System Admin
+  // only, and never on a System Admin.
+  removed_caps: z.array(z.enum(REMOVABLE_CAPS)).optional(),
 })
 
 type Fail = { error: string; status: number }
@@ -70,17 +73,22 @@ async function getOrgMembership(c: PoolClient, orgId: string, membershipId: stri
   return rows[0] ?? null
 }
 
+// System Admins are listed to System Admins only. Everyone else who manages
+// users cannot change them anyway (owner_only below), and the owner asked that
+// they not be shown at all: an Admin sees the people they can manage.
 orgMembersRouter.get('/org/members', async (req, res) => {
+  const owner = isOwner(req)
   const rows = await withOrgContext(claimsFromReq(req), (c) =>
     c.query(
-      `select m.id, m.user_id, m.role_key, m.status, m.created_at, m.site_scope, m.location_scope, m.extra_caps,
+      `select m.id, m.user_id, m.role_key, m.status, m.created_at, m.site_scope, m.location_scope, m.extra_caps, m.removed_caps,
               u.full_name, u.email, u.phone, u.must_change_password,
               m.manager_id, mu.full_name as manager_name
        from public.memberships m
        join public.users u on u.id = m.user_id
        left join public.users mu on mu.id = m.manager_id
-       where m.org_id = current_org_id()
-       order by m.created_at asc`
+       where m.org_id = current_org_id() and ($1 or m.role_key <> 'owner')
+       order by m.created_at asc`,
+      [owner]
     ).then((r) => r.rows)
   )
   // An invite is pending until the person chooses their password. Each one
@@ -116,14 +124,19 @@ const inviteSchema = z.object({
   site_scope: z.array(z.string().uuid()).nullable().optional(),
   location_scope: z.array(z.string().uuid()).nullable().optional(),
   extra_caps: z.array(z.enum(GRANTABLE_CAPS)).optional(),
+  // What this person's role gives but they may not do. Set by a System Admin
+  // only, and never on a System Admin.
+  removed_caps: z.array(z.enum(REMOVABLE_CAPS)).optional(),
 })
 
 orgMembersRouter.post('/org/members/invite', async (req, res) => {
   const parsed = inviteSchema.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
-  const { email, full_name, role_key, site_scope, location_scope, extra_caps } = parsed.data
+  const { email, full_name, role_key, site_scope, location_scope, extra_caps, removed_caps } = parsed.data
   const orgId = req.claims!.org_id!
   if (role_key === 'owner' && !isOwner(req)) return res.status(403).json({ error: 'owner_only' })
+  if (removed_caps?.length && !isOwner(req)) return res.status(403).json({ error: 'owner_only' })
+  if (removed_caps?.length && role_key === 'owner') return res.status(400).json({ error: 'cannot_restrict_owner' })
 
   const out = await withOwnerTx(async (c) => {
     const { rows: existingRows } = await c.query('select id from public.users where email = $1', [email])
@@ -149,9 +162,9 @@ orgMembersRouter.post('/org/members/invite', async (req, res) => {
     }
 
     const { rows: membership } = await c.query(
-      `insert into public.memberships (org_id, user_id, role_key, site_scope, location_scope, extra_caps, status)
-       values ($1, $2, $3, $4, $5, $6, 'active') returning id`,
-      [orgId, userId, role_key, site_scope ?? null, location_scope ?? null, extra_caps ?? []]
+      `insert into public.memberships (org_id, user_id, role_key, site_scope, location_scope, extra_caps, removed_caps, status)
+       values ($1, $2, $3, $4, $5, $6, $7, 'active') returning id`,
+      [orgId, userId, role_key, site_scope ?? null, location_scope ?? null, extra_caps ?? [], removed_caps ?? []]
     )
     const token = sendInvite ? await issueToken(c, userId, 'invite') : null
 
@@ -207,7 +220,10 @@ orgMembersRouter.patch('/org/members/:id/role', async (req, res) => {
     }
 
     const { rows } = await c.query(
-      'update public.memberships set role_key = $2 where id = $1 returning *',
+      // Removals never apply to a System Admin, so becoming one clears them.
+      `update public.memberships set role_key = $2,
+              removed_caps = case when $2 = 'owner' then '{}' else removed_caps end
+        where id = $1 returning *`,
       [membershipId, parsed.data.role_key]
     )
     await auditFromReq(c, req, {
@@ -225,7 +241,7 @@ orgMembersRouter.patch('/org/members/:id/role', async (req, res) => {
 // The member edit modal also sets a line manager (0028), so this patch carries
 // it. A manager only preselects a name when someone sends work for approval.
 // It grants nothing, so it rides on the same user:manage gate as scope.
-const ACCESS_ALLOWED = ['site_scope', 'location_scope', 'extra_caps', 'manager_id']
+const ACCESS_ALLOWED = ['site_scope', 'location_scope', 'extra_caps', 'removed_caps', 'manager_id']
 const accessSchema = scopeSchema.extend({
   manager_id: z.string().uuid().nullable().optional(),
 })
@@ -239,6 +255,10 @@ orgMembersRouter.patch('/org/members/:id/access', async (req, res) => {
   // Sending a field replaces it; an empty grant list is [] rather than null.
   const patch: Record<string, unknown> = { ...parsed.data }
   if ('extra_caps' in patch) patch.extra_caps = patch.extra_caps ?? []
+  if ('removed_caps' in patch) patch.removed_caps = patch.removed_caps ?? []
+  // Only a System Admin decides what is taken away. An Admin could otherwise
+  // give themselves, or a peer, back the audit log they were refused.
+  if ('removed_caps' in patch && !isOwner(req)) return res.status(403).json({ error: 'owner_only' })
   const { setSql, values } = buildSet(patch, ACCESS_ALLOWED, 2)
   if (!setSql) return res.status(400).json({ error: 'empty_patch' })
 
@@ -246,6 +266,7 @@ orgMembersRouter.patch('/org/members/:id/access', async (req, res) => {
     const before = await getOrgMembership(c, orgId, membershipId)
     if (!before) return fail(404, 'not_found')
     if (before.role_key === 'owner' && !isOwner(req)) return fail(403, 'owner_only')
+    if (before.role_key === 'owner' && (parsed.data.removed_caps?.length ?? 0) > 0) return fail(400, 'cannot_restrict_owner')
     const managerId = parsed.data.manager_id
     if (managerId) {
       // Managed by someone who is actually here: an active member of this org,
@@ -267,7 +288,7 @@ orgMembersRouter.patch('/org/members/:id/access', async (req, res) => {
     )
     await auditFromReq(c, req, {
       action: 'user.access', entityType: 'membership', entityId: membershipId,
-      before: { site_scope: before.site_scope, location_scope: before.location_scope, extra_caps: before.extra_caps },
+      before: { site_scope: before.site_scope, location_scope: before.location_scope, extra_caps: before.extra_caps, removed_caps: before.removed_caps },
       after: parsed.data,
     })
     return { row: rows[0] }

@@ -9,7 +9,7 @@ import { can as roleCan, ROLE_CAPABILITIES, ROLE_KEYS, ROLE_LABELS, ROLE_DESCRIP
 import { useToast } from '../../lib/ToastContext'
 import { errorText } from '../../lib/errors'
 import { useConfirm } from '../../lib/ConfirmContext'
-import { ScopeCapsFields } from './accessFields.jsx'
+import { ScopeCapsFields, TakeAwayFields } from './accessFields.jsx'
 import { useResource } from '../../lib/useResource'
 import Modal from '../../components/Modal.jsx'
 import { Field, FormError, useForm } from '../../components/form.jsx'
@@ -21,6 +21,15 @@ import EmailStatusBadge from '../../components/EmailStatusBadge.jsx'
 const ROLES_LIST = ROLE_KEYS.map((key) => ({
   key, label: ROLE_LABELS[key], desc: ROLE_DESCRIPTIONS[key]?.summary ?? '', perms: ROLE_DESCRIPTIONS[key]?.covers ?? [],
 }))
+
+// The roles someone may see and hand out. System Admin is shown to System
+// Admins only: nobody else can grant it, and the owner asked that it not
+// appear for them at all (their member list leaves System Admins out too).
+function useRoles() {
+  const { roleKey } = useAuth()
+  const isOwner = roleKey === 'owner'
+  return { isOwner, roles: isOwner ? ROLES_LIST : ROLES_LIST.filter((r) => r.key !== 'owner') }
+}
 
 // Capability groups for the read-only permissions matrix below — each ✓/–
 // cell is derived live from ROLE_CAPABILITIES via can(), not hardcoded, so
@@ -40,7 +49,8 @@ const PERMISSION_MATRIX_GROUPS = [
 
 function PermissionsMatrix() {
   const [open, setOpen] = useState(false)
-  const roleKeys = Object.keys(ROLE_CAPABILITIES)
+  const { isOwner } = useRoles()
+  const roleKeys = Object.keys(ROLE_CAPABILITIES).filter((k) => isOwner || k !== 'owner')
 
   return (
     <div style={{marginTop:16,background:'var(--n0)',border:'var(--bdr)',borderRadius:6,overflow:'hidden'}}>
@@ -111,6 +121,8 @@ function InviteModal({ locations, sites, onClose, onInvited }) {
   const toast = useToast()
   const { form, set } = useForm({ email: '', full_name: '', role_key: 'officer' })
   const [scope, setScope] = useState({ location_scope: [], site_scope: [], extra_caps: [] })
+  const [removed, setRemoved] = useState([])
+  const { isOwner, roles } = useRoles()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [link, setLink] = useState(null)
@@ -125,6 +137,7 @@ function InviteModal({ locations, sites, onClose, onInvited }) {
         location_scope: scope.location_scope.length ? scope.location_scope : null,
         site_scope: scope.site_scope.length ? scope.site_scope : null,
         extra_caps: scope.extra_caps,
+        ...(isOwner && form.role_key !== 'owner' ? { removed_caps: removed.filter((c) => roleCan(form.role_key, c)) } : {}),
       })
       // Sent: a tick is the whole answer. The link is shown only when the
       // email could not go out, since it is then the person's only way in.
@@ -169,10 +182,11 @@ function InviteModal({ locations, sites, onClose, onInvited }) {
       </Field>
       <Field label="Role">
         <select className="input" value={form.role_key} onChange={(e) => set('role_key', e.target.value)}>
-          {ROLES_LIST.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+          {roles.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
         </select>
       </Field>
       <ScopeCapsFields locations={locations} sites={sites} value={scope} onChange={setScope} />
+      {isOwner && <TakeAwayFields roleKey={form.role_key} value={removed} onChange={setRemoved} />}
       <FormError>{err}</FormError>
     </Modal>
   )
@@ -188,6 +202,8 @@ function AccessModal({ member, members = [], locations, sites, onClose, onSaved 
   // Line manager (0028). Grants nothing: it is who this member's work and
   // reports are preselected to go to when they send them for approval.
   const [managerId, setManagerId] = useState(member.manager_id || '')
+  const [removed, setRemoved] = useState(member.removed_caps || [])
+  const { isOwner } = useRoles()
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
 
@@ -199,6 +215,8 @@ function AccessModal({ member, members = [], locations, sites, onClose, onSaved 
         site_scope: scope.site_scope.length ? scope.site_scope : null,
         extra_caps: scope.extra_caps,
         manager_id: managerId || null,
+        // Sent by a System Admin only; the server refuses it from anyone else.
+        ...(isOwner && member.role_key !== 'owner' ? { removed_caps: removed.filter((c) => roleCan(member.role_key, c)) } : {}),
       })
       toast.success('Access updated.')
       onSaved()
@@ -234,6 +252,7 @@ function AccessModal({ member, members = [], locations, sites, onClose, onSaved 
         </select>
       </Field>
       <ScopeCapsFields locations={locations} sites={sites} value={scope} onChange={setScope} />
+      {isOwner && <div style={{marginTop:18}}><TakeAwayFields roleKey={member.role_key} value={removed} onChange={setRemoved} /></div>}
       <FormError style={{marginTop:10}}>{err}</FormError>
     </Modal>
   )
@@ -250,6 +269,7 @@ export default function UsersTab() {
   const [resending, setResending] = useState(null)
   const { user } = useAuth()
   const canManage = can('user:manage')
+  const { roles } = useRoles()
   // Locations and sites only feed the scope pickers, so the member list
   // still shows without them.
   const { data, loading, error, reload: load } = useResource(
@@ -337,7 +357,7 @@ export default function UsersTab() {
                         <td style={{padding:'11px 14px'}}>
                           <select value={m.role_key} disabled={!canManage} onChange={e => changeRole(m, e.target.value)} className="select"
                             style={{height:28,border:'1px solid var(--n200)',borderRadius:4,padding:'0 6px',fontSize:12,color:'var(--n700)',background:canManage?'var(--n0)':'var(--n50)'}}>
-                            {ROLES_LIST.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
+                            {roles.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
                           </select>
                         </td>
                         <td style={{padding:'11px 14px'}}>
@@ -381,7 +401,7 @@ export default function UsersTab() {
         {subtab === 'roles' && (
           <div style={{flex:1,overflowY:'auto',padding:'20px 24px'}}>
             <div style={{display:'flex',flexDirection:'column',gap:10,maxWidth:780}}>
-              {ROLES_LIST.map(r => (
+              {roles.map(r => (
                 <div key={r.key} style={{background:'var(--n0)',border:'var(--bdr)',borderRadius:6,padding:'16px 18px'}}>
                   <div style={{fontSize:14,fontWeight:600,color:'var(--n900)',marginBottom:4}}>{r.label}</div>
                   <div style={{fontSize:12,color:'var(--n500)',marginBottom:10,lineHeight:1.5}}>{r.desc}</div>

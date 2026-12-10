@@ -5,6 +5,16 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Take away.** A System Admin can now take away what a person's role
+  normally gives, for example make someone an Admin without Usage or the Audit
+  Log. In Users & Roles, Access (or when inviting), under "Take away". Only
+  what that role gives is offered; a System Admin cannot be restricted, and
+  only a System Admin can change this. It applies from the person's next
+  request, not their next sign-in: every request now reads the person's
+  current access. Migration 0039.
+- **System Admins hidden from Admins.** Anyone who is not a System Admin no
+  longer sees System Admin accounts in Users & Roles or in Usage, and is not
+  offered the System Admin role.
 - **Delete or restore ticked assets.** With assets ticked in the register, a
   System Admin or Admin can delete them in one press, after a confirmation.
   They move to Archived, where ticking them offers Restore. Each is audited.

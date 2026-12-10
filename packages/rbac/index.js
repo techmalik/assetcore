@@ -52,7 +52,7 @@ export const CAPABILITIES = [
   'parts:adjust', 'parts:create', 'parts:read', 'parts:update',
   'pm:create', 'pm:read', 'pm:update', 'report:read',
   'risk:create', 'risk:read', 'risk:update', 'user:manage',
-  'user:read', 'wo:assign', 'wo:create', 'wo:read',
+  'usage:read', 'user:read', 'wo:assign', 'wo:create', 'wo:read',
   'wo:transition', 'wo:update',
 ]
 
@@ -84,7 +84,7 @@ export const ROLE_CAPABILITIES = {
   owner: ['*'],
   admin: [
     ...MANAGER_CAPS,
-    'user:manage',
+    'user:manage', 'usage:read',
     'approval:manage', 'escalation:manage',
     'compliance:create', 'compliance:update',
     'inspection:create', 'inspection:update',
@@ -148,11 +148,15 @@ export const ROLE_CAPABILITIES = {
 // ADMIN_ENTRY_CAPS). This list makes the wildcard mean what it was written to
 // mean and brings the auditor's (and the directors') explicit grant back to
 // life.
-const EXPLICIT_ONLY_CAPS = ['audit:read']
+// usage:read (Admin, Usage: what named colleagues do all day) likewise: the
+// directors and viewers read business data, not who opened which page.
+const EXPLICIT_ONLY_CAPS = ['audit:read', 'usage:read']
 
 /** Role → capability check. Per-user grants (extraCaps) sit on top of the
- * role baseline. */
-export function can(roleKey, capability, extraCaps = []) {
+ * role baseline; per-user removals (removedCaps) are checked first and win
+ * over both, so a role's default can be taken away from one person. */
+export function can(roleKey, capability, extraCaps = [], removedCaps = []) {
+  if (removedCaps?.includes(capability)) return false
   if (extraCaps?.includes(capability)) return true
   const caps = roleKey ? ROLE_CAPABILITIES[roleKey] : undefined
   if (!caps) return false
@@ -176,6 +180,16 @@ export const GRANTABLE_CAPS = [
   'risk:create', 'risk:update',
   'approval:create', 'approval:decide',
   'audit:read',
+]
+
+// What a System Admin may take away from one person (memberships.removed_caps):
+// the areas of Admin and the everyday rights a role gives by default. Only
+// what the person's role actually gives is offered on the screen. Removals are
+// never applied to a System Admin.
+export const REMOVABLE_CAPS = [
+  'audit:read', 'usage:read', 'user:manage', 'org:manage',
+  'approval:manage', 'escalation:manage', 'report:read', 'depreciation:read',
+  ...GRANTABLE_CAPS.filter((c) => c !== 'audit:read'),
 ]
 
 export const ROLE_KEYS = [

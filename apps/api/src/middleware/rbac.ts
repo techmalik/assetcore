@@ -1,11 +1,11 @@
 import type { Request, Response, NextFunction } from 'express'
-import { effectiveRole, effectiveCaps } from '../claims.js'
+import { effectiveRole, effectiveCaps, effectiveRemovedCaps } from '../claims.js'
 // The role → capability map and can() live in @assetcore/rbac — one shared
 // workspace package consumed by both this API (enforcement) and apps/app
 // (UI gating), so the two sides can no longer drift apart.
 import { can, type Capability } from '@assetcore/rbac'
 
-export { can, GRANTABLE_CAPS, ROLE_KEYS } from '@assetcore/rbac'
+export { can, GRANTABLE_CAPS, REMOVABLE_CAPS, ROLE_KEYS } from '@assetcore/rbac'
 
 /** Mount after requireAuth (and, on every router that has it, after
  * requireActiveMembership — req.membership, when present, is read fresh
@@ -28,7 +28,7 @@ export function requireCap(capability: Capability) {
  * Same resolution order as requireCap (fresh membership over possibly-stale
  * JWT claims). */
 export function hasCap(req: Request, capability: Capability): boolean {
-  return can(effectiveRole(req), capability, effectiveCaps(req))
+  return can(effectiveRole(req), capability, effectiveCaps(req), effectiveRemovedCaps(req))
 }
 
 function hasAnyCap(req: Request, capabilities: readonly Capability[]): boolean {

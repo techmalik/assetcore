@@ -52,10 +52,10 @@ const forgotLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: isTest ? 1000
 // caller who has not chosen their own password yet. Every caller passes the
 // value it has just read from the users row (or false, right after a change).
 async function issueSession(res: import('express').Response, user: { id: string; email: string; must_change_password?: boolean }) {
-  const { orgId, roleKey, siteScope, locationScope, extraCaps } = await resolveOrgRole(user.id)
+  const { orgId, roleKey, siteScope, locationScope, extraCaps, removedCaps } = await resolveOrgRole(user.id)
   const siteIds = await resolveSiteIds(orgId, siteScope, locationScope)
   const accessToken = await signAccessToken({
-    sub: user.id, email: user.email, org_id: orgId, role_key: roleKey, site_ids: siteIds, extra_caps: extraCaps,
+    sub: user.id, email: user.email, org_id: orgId, role_key: roleKey, site_ids: siteIds, extra_caps: extraCaps, removed_caps: removedCaps,
     must_change_password: user.must_change_password === true,
   })
   const refreshToken = await withOwnerClient((c) => issueToken(c, user.id, 'refresh'))
@@ -183,6 +183,7 @@ authRouter.get('/me', requireAuthBeforePasswordChange, async (req, res) => {
     orgId: req.claims!.org_id,
     roleKey: req.claims!.role_key,
     extraCaps: req.claims!.extra_caps ?? [],
+    removedCaps: req.claims!.removed_caps ?? [],
     siteIds: req.claims!.site_ids ?? null,
   })
 })

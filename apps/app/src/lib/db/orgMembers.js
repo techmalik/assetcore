@@ -10,8 +10,10 @@ export async function listOrgUsers() {
   return api.get('/org/users')
 }
 
-export async function inviteOrgMember({ email, full_name, role_key, site_scope, location_scope, extra_caps }) {
-  return api.post('/org/members/invite', { email, full_name, role_key, site_scope, location_scope, extra_caps })
+// removed_caps (what the role gives but this person may not use) is sent by a
+// System Admin only; left undefined, it is not sent at all.
+export async function inviteOrgMember({ email, full_name, role_key, site_scope, location_scope, extra_caps, removed_caps }) {
+  return api.post('/org/members/invite', { email, full_name, role_key, site_scope, location_scope, extra_caps, removed_caps })
 }
 
 export async function updateOrgMemberRole(id, role_key) {
@@ -20,8 +22,8 @@ export async function updateOrgMemberRole(id, role_key) {
 
 // manager_id (0028) is optional: left undefined it drops out of the JSON body,
 // so a save that only touches scope never clears a line manager.
-export async function updateOrgMemberAccess(id, { site_scope, location_scope, extra_caps, manager_id }) {
-  return api.patch(`/org/members/${id}/access`, { site_scope, location_scope, extra_caps, manager_id })
+export async function updateOrgMemberAccess(id, { site_scope, location_scope, extra_caps, manager_id, removed_caps }) {
+  return api.patch(`/org/members/${id}/access`, { site_scope, location_scope, extra_caps, manager_id, removed_caps })
 }
 
 export async function setOrgMemberStatus(id, enable) {

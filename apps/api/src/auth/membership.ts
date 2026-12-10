@@ -14,10 +14,10 @@ const NO_SITE = '00000000-0000-0000-0000-000000000000'
  * membership. */
 export async function resolveOrgRole(userId: string): Promise<{
   orgId: string | null; roleKey: string | null
-  siteScope: string[] | null; locationScope: string[] | null; extraCaps: string[]
+  siteScope: string[] | null; locationScope: string[] | null; extraCaps: string[]; removedCaps: string[]
 }> {
   const { rows } = await ownerPool.query(
-    `select m.org_id, m.role_key, m.site_scope, m.location_scope, m.extra_caps
+    `select m.org_id, m.role_key, m.site_scope, m.location_scope, m.extra_caps, m.removed_caps
      from public.memberships m
      join public.organizations o on o.id = m.org_id
      where m.user_id = $1 and m.status = 'active' and o.deleted_at is null
@@ -32,6 +32,7 @@ export async function resolveOrgRole(userId: string): Promise<{
     siteScope: r?.site_scope ?? null,
     locationScope: r?.location_scope ?? null,
     extraCaps: r?.extra_caps ?? [],
+    removedCaps: r?.removed_caps ?? [],
   }
 }
 

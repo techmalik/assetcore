@@ -79,7 +79,7 @@ readRouter.get('/approvals/approvers', requireAnyCap('approval:create', 'approva
       [req.claims!.sub]
     )
     const { rows } = await c.query(
-      `select u.id, u.full_name, u.email, m.role_key, m.extra_caps, r.label as role_label
+      `select u.id, u.full_name, u.email, m.role_key, m.extra_caps, m.removed_caps, r.label as role_label
        from public.memberships m
        join public.users u on u.id = m.user_id
        left join public.roles r on r.key = m.role_key
@@ -91,8 +91,8 @@ readRouter.get('/approvals/approvers', requireAnyCap('approval:create', 'approva
 
   const rank: Record<string, number> = ROLE_RANK
   const out = members
-    .filter((m) => can(m.role_key, 'approval:decide', m.extra_caps ?? []))
-    .map(({ extra_caps: _caps, ...m }) => ({ ...m, line_manager_id: lineManagerId, is_line_manager: m.id === lineManagerId }))
+    .filter((m) => can(m.role_key, 'approval:decide', m.extra_caps ?? [], m.removed_caps ?? []))
+    .map(({ extra_caps: _caps, removed_caps: _removed, ...m }) => ({ ...m, line_manager_id: lineManagerId, is_line_manager: m.id === lineManagerId }))
     .sort((a, b) =>
       (rank[b.role_key] ?? 0) - (rank[a.role_key] ?? 0)
       || String(a.full_name ?? a.email).localeCompare(String(b.full_name ?? b.email)))

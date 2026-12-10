@@ -29,6 +29,10 @@ export function effectiveCaps(req: Request): string[] {
   return req.membership?.extraCaps ?? req.claims?.extra_caps ?? []
 }
 
+export function effectiveRemovedCaps(req: Request): string[] {
+  return req.membership?.removedCaps ?? req.claims?.removed_caps ?? []
+}
+
 export function isOwner(req: Request): boolean {
   return effectiveRole(req) === 'owner'
 }

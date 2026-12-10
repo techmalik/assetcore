@@ -12,6 +12,8 @@ export type AccessClaims = {
   site_ids: string[] | null
   // Per-user capability grants beyond the role baseline.
   extra_caps: string[]
+  // Per-user removals: role defaults taken away from this person.
+  removed_caps: string[]
   // True while the account still has to choose its own password. Carried in
   // the token so the gate can refuse such a caller without a database read on
   // every request.
@@ -25,6 +27,8 @@ export async function signAccessToken(claims: AccessClaims): Promise<string> {
     role_key: claims.role_key,
     site_ids: claims.site_ids,
     extra_caps: claims.extra_caps,
+    // Left out when empty, so an ordinary token is no bigger.
+    ...(claims.removed_caps?.length ? { removed_caps: claims.removed_caps } : {}),
     // Left out entirely when false, so an ordinary token is no bigger.
     ...(claims.must_change_password === true ? { mcp: true } : {}),
   })
@@ -44,6 +48,7 @@ export async function verifyAccessToken(token: string): Promise<AccessClaims> {
     role_key: (payload.role_key as string) ?? null,
     site_ids: (payload.site_ids as string[] | null) ?? null,
     extra_caps: (payload.extra_caps as string[]) ?? [],
+    removed_caps: (payload.removed_caps as string[]) ?? [],
     must_change_password: payload.mcp === true,
   }
 }

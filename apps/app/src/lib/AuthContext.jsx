@@ -62,7 +62,7 @@ export function AuthProvider({ children }) {
 
   // Decoded once per session, so extraCaps keeps one identity between renders
   // and hooks keyed on it (useCan) stay stable.
-  const { orgId, roleKey, extraCaps } = useMemo(() => getOrgRole(session), [session])
+  const { orgId, roleKey, extraCaps, removedCaps } = useMemo(() => getOrgRole(session), [session])
 
   // Load org and check if onboarding is needed (no sites yet).
   useEffect(() => {
@@ -93,6 +93,7 @@ export function AuthProvider({ children }) {
     orgId,
     roleKey,
     extraCaps,
+    removedCaps,
     org,
     fullName,
     initials: initialsOf(fullName),
@@ -101,7 +102,7 @@ export function AuthProvider({ children }) {
     signOut: doSignOut,
     refreshSession,
     refreshOrg,
-  }), [loading, session, user, orgId, roleKey, extraCaps, org, fullName, needsOnboarding, refreshSession, refreshOrg])
+  }), [loading, session, user, orgId, roleKey, extraCaps, removedCaps, org, fullName, needsOnboarding, refreshSession, refreshOrg])
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>
 }
 
@@ -120,6 +121,6 @@ export function useAuth() {
  * API would have accepted it.
  */
 export function useCan() {
-  const { roleKey, extraCaps } = useAuth()
-  return useCallback((capability) => can(roleKey, capability, extraCaps), [roleKey, extraCaps])
+  const { roleKey, extraCaps, removedCaps } = useAuth()
+  return useCallback((capability) => can(roleKey, capability, extraCaps, removedCaps), [roleKey, extraCaps, removedCaps])
 }

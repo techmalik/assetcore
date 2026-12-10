@@ -35,3 +35,5 @@
 | 31 | Invite: show the animated tick, not the link | Done. The link dialog remains only for when the email could not be sent. |
 | 32 | Asset detail pane should use the full height, up to the top bar | Done. |
 | 33 | Delete selected assets, or other actions on a selection; admin only | Done as archive: Delete for System Admin and Admin, Restore from Archived. Permanent deletion is not built: an archived asset keeps its tag, so the same tag cannot be imported again. |
+| 34 | Make someone Admin but take away Usage and Audit Log (a Take away list) | Done. System Admin only; enforced on every request. |
+| 35 | Admins must not add System Admins or see them in the list | Done. Also left out of Usage. The audit log still shows what System Admins did. |

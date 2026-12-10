@@ -1,4 +1,4 @@
-import { GRANTABLE_CAPS as GRANTABLE_CAP_KEYS } from '../../lib/rbac.js'
+import { GRANTABLE_CAPS as GRANTABLE_CAP_KEYS, REMOVABLE_CAPS, can as roleCan } from '../../lib/rbac.js'
 
 // Human labels for the grantable capabilities. The KEYS come from
 // @assetcore/rbac (the same list the API's invite/access schemas validate
@@ -29,6 +29,19 @@ const CAP_LABELS = {
   'audit:read': 'View audit log',
 }
 const GRANTABLE_CAPS = GRANTABLE_CAP_KEYS.map((key) => ({ key, label: CAP_LABELS[key] || key }))
+
+// What a System Admin can take away, named as the person would meet it.
+const REMOVABLE_LABELS = {
+  ...CAP_LABELS,
+  'usage:read': 'Usage',
+  'audit:read': 'Audit log',
+  'user:manage': 'Users & roles, email log',
+  'org:manage': 'Locations, sites and categories',
+  'approval:manage': 'Approval rules',
+  'escalation:manage': 'Escalation rules',
+  'report:read': 'Export and reports',
+  'depreciation:read': 'Depreciation',
+}
 
 // A toggle chip with an explicit check when selected — reads more clearly than
 // a bare colour swap, especially for people filling the form quickly.
@@ -187,6 +200,47 @@ export function ScopeCapsFields({ locations, sites, value, onChange }) {
           {GRANTABLE_CAPS.map((c) => <Chip key={c.key} on={capSel.includes(c.key)} onClick={() => toggle('extra_caps', c.key)}>{c.label}</Chip>)}
         </div>
       </div>
+    </div>
+  )
+}
+
+// "Take away": defaults of the person's role that they may not use. Offered to
+// a System Admin only, and only what the role actually gives; a System Admin
+// cannot be restricted. The server refuses anything else.
+export function TakeAwayFields({ roleKey, value, onChange }) {
+  const offered = REMOVABLE_CAPS.filter((c) => roleCan(roleKey, c))
+  const toggle = (c) => onChange(value.includes(c) ? value.filter((x) => x !== c) : [...value, c])
+  const taken = value.filter((c) => offered.includes(c))
+  return (
+    <div style={{ borderTop: 'var(--bdr)', paddingTop: 16 }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--n800)' }}>Take away</div>
+      {roleKey === 'owner' ? (
+        <div style={{ fontSize: 12, color: 'var(--n500)', marginTop: 1, lineHeight: 1.5 }}>A System Admin always has full access.</div>
+      ) : (
+        <>
+          <div style={{ fontSize: 12, color: 'var(--n500)', marginTop: 1, lineHeight: 1.5 }}>
+            What this role gives by default but this person may not use. Only a System Admin can change this.
+            {taken.length ? ` (${taken.length} taken away)` : ''}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 8 }}>
+            {offered.map((c) => {
+              const off = value.includes(c)
+              return (
+                <button key={c} type="button" onClick={() => toggle(c)} aria-pressed={off}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, padding: '5px 11px', borderRadius: 999, cursor: 'pointer', fontFamily: 'var(--ff-u)',
+                    border: `1px solid ${off ? 'var(--srbr, var(--srt))' : 'var(--n300)'}`,
+                    background: off ? 'var(--srb)' : 'var(--n0)', color: off ? 'var(--srt)' : 'var(--n700)', fontWeight: off ? 500 : 400,
+                    textDecoration: off ? 'line-through' : 'none',
+                  }}>
+                  {off && <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>}
+                  {REMOVABLE_LABELS[c] || c}
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
     </div>
   )
 }
