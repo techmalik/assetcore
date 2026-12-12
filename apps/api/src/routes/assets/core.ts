@@ -335,12 +335,16 @@ coreRouter.post('/assets/import', requireCap('asset:create'), async (req, res) =
   if (rows.length > MAX_IMPORT_ROWS) return res.status(400).json({ error: 'too_many_rows', max: MAX_IMPORT_ROWS })
   const dryRun = req.body.dry_run === true
   const createMissing = req.body.create_missing === true
+  const updateExisting = req.body.update_existing === true
+  const renumber = req.body.renumber_repeats === true
+  const mayUpdate = hasCap(req, 'asset:update')
+  if (updateExisting && !mayUpdate) return res.status(403).json({ error: 'forbidden', capability: 'asset:update' })
 
   const outcome = await withOrgContext(claimsFromReq(req), async (c) => {
     const { rows: scope } = await c.query('select current_site_ids() is null as everywhere')
     const mayCreate = hasCap(req, 'org:manage') || scope[0].everywhere === true
     if (createMissing && !mayCreate) return null
-    const done = await importAssets(c, rows, { userId: req.claims!.sub, orgId: req.claims!.org_id!, ip: req.ip ?? null }, { dryRun, createMissing })
+    const done = await importAssets(c, rows, { userId: req.claims!.sub, orgId: req.claims!.org_id!, ip: req.ip ?? null }, { dryRun, createMissing, updateExisting, renumberRepeats: renumber, mayUpdate })
     return { ...done, mayCreate }
   })
   if (!outcome) return res.status(403).json({ error: 'site_limited_cannot_create' })
@@ -352,6 +356,7 @@ coreRouter.post('/assets/import', requireCap('asset:create'), async (req, res) =
     missing: outcome.missing,
     created_references: outcome.createdReferences,
     created_names: outcome.createdNames,
+    renumbered: outcome.renumbered,
   })
 })
 

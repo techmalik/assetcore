@@ -40,3 +40,4 @@
 | 36 | Hide System Admins from the pickers too | Done: assignee, operator and approver pickers. An approval rule that routes to the System Admin role still reaches them. |
 | 37 | Main page not kept by browsers after a deploy | Done: index pages sent no-cache. |
 | 38 | Show in Usage if someone took a screenshot | Done as signs: Print Screen (Windows), print or PDF, copied text length. True screenshots cannot be seen by a browser. |
+| 39 | Repeated AINs in the Crown Flour sheet: a numbering system, a corrected sheet with old_ain, and import changes | Done. Sheet kept out of the repo (client data). Import: old_ain renames, Update these assets, [clear], Number the repeats. |

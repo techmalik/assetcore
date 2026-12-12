@@ -5,6 +5,17 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Import can correct a register, not only add to it.** Three additions to
+  Assets, Import:
+  - an **old_ain** column renames an asset already in the register to the
+    row's AIN (an old tag that another row still uses stays with that row);
+  - **Update these assets** (a tick box) updates assets already in the
+    register with the file's values; blank cells leave a value as it is, and
+    a cell reading [clear] empties that field;
+  - **Number the repeats for me** gives rows that repeat an AIN the next free
+    number of that run, after anything in the register, and offers the file
+    with the new numbers to download.
+  Updating or renaming needs permission to edit assets.
 - **Signs a page was captured, in Usage.** Usage now notes when someone
   presses Print Screen (seen on Windows only, and not always), prints a page
   or saves it as PDF, or copies text (its length only, never the text). A new

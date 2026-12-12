@@ -32,8 +32,8 @@ export async function restoreAsset(id) {
 // dryRun answers what the import would do and writes nothing (the preview);
 // createMissing adds the categories, locations and sites the file names but
 // the organisation does not have yet.
-export async function importAssets(rows, { dryRun = false, createMissing = false } = {}) {
-  return api.post('/assets/import', { rows, dry_run: dryRun, create_missing: createMissing })
+export async function importAssets(rows, { dryRun = false, createMissing = false, updateExisting = false, renumberRepeats = false } = {}) {
+  return api.post('/assets/import', { rows, dry_run: dryRun, create_missing: createMissing, update_existing: updateExisting, renumber_repeats: renumberRepeats })
 }
 
 // An Excel workbook, read by the server into the rows a CSV would give.

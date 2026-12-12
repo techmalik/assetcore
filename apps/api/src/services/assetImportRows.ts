@@ -35,6 +35,7 @@ const HEADER_ALIASES: Record<string, string> = {
   next_maintenance: 'next_maintenance_date', next_service_date: 'next_maintenance_date', next_service: 'next_maintenance_date',
   latitude: 'lat', longitude: 'lng', lon: 'lng',
   remarks: 'notes', comment: 'notes', comments: 'notes', note: 'notes',
+  previous_ain: 'old_ain', former_ain: 'old_ain', old_tag: 'old_ain', old_asset_tag: 'old_ain',
 }
 
 /** `Value (NGN)` → `value`, `Serial Number` → `serial_number`, `Asset Tag` → `ain`. */
@@ -48,7 +49,7 @@ export function normaliseHeader(h: unknown): string {
 
 // What people type into a cell to mean "nothing".
 const BLANKS = new Set(['n/a', 'na', 'n.a', 'n.a.', 'nil', 'none', 'null', '-', '--', '—', 'tbd', 'unknown'])
-const KEEP_AS_TYPED = new Set(['ain', 'name', 'parent_ain'])
+const KEEP_AS_TYPED = new Set(['ain', 'old_ain', 'name', 'parent_ain'])
 
 /** One uploaded row with its headers normalised and its "N/A"s emptied. */
 export function normaliseRow(raw: Record<string, unknown>): ImportRow {
