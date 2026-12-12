@@ -117,6 +117,21 @@ export default function Assets() {
 
   // "Delete" here is the register's archive: the assets leave the register
   // and every list, and stay restorable under Archived.
+  // Deleting forever is for an Admin or System Admin only. Anyone else who
+  // tries is told who to ask rather than shown a button that does nothing.
+  async function purge(list) {
+    if (!isAdmin) { toast.info('Only an Admin or System Admin can delete assets forever. Ask one of them to do it.'); return }
+    const n = list.length
+    const what = `${n} asset${n === 1 ? '' : 's'}`
+    if (!(await ask(`Delete ${what} forever? This cannot be undone: ${n === 1 ? 'it goes' : 'they go'} from the archive with ${n === 1 ? 'its' : 'their'} photos, documents and history, and the AIN can be used again. An asset that still has work orders, schedules, inspections or other records stays archived.`, { title: 'Delete forever?', danger: true, confirmLabel: `Delete ${what} forever` }))) return
+    try {
+      const { changed, kept = [] } = await bulkAssets(list.map((a) => a.id), 'purge')
+      setSelectedIds(new Set()); setSelected(null); load()
+      if (changed) toast.done(`${changed} asset${changed === 1 ? '' : 's'} deleted forever`, kept.length ? `${kept.length} kept in the archive: they still have records.` : 'Their AINs can be used again.')
+      if (kept.length) toast.info(`${kept.map((k) => `${k.ain} has ${k.reasons.join(', ')}`).slice(0, 3).join('; ')}${kept.length > 3 ? `; and ${kept.length - 3} more` : ''}. Delete or move those first, or keep the asset archived.`)
+    } catch (e) { toast.error(errorText(e, 'The assets could not be deleted.')) }
+  }
+
   async function bulk(action) {
     const ids = selectedAssets.map((a) => a.id)
     const n = ids.length
@@ -161,7 +176,7 @@ export default function Assets() {
   // Ticking rows: anyone who may edit can transfer the ticked assets; an
   // administrator can also delete them, and restore them from Archived.
   const isAdmin = roleKey === 'owner' || roleKey === 'admin'
-  const canBulk = archivedView ? isAdmin : canEdit
+  const canBulk = canEdit
   const selectedAssets = canBulk ? visibleAssets.filter((a) => selectedIds.has(a.id)) : []
   const allVisibleSelected = visibleAssets.length > 0 && selectedAssets.length === visibleAssets.length
   const toggleSelected = (id) => setSelectedIds((prev) => {
@@ -295,6 +310,7 @@ export default function Assets() {
                       {!archivedView && <button type="button" onClick={() => setTransferList(selectedAssets)} className="btn btn-primary" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Transfer to site…</button>}
                       {!archivedView && isAdmin && <button type="button" onClick={() => bulk('archive')} className="btn btn-secondary" style={{ height: 28, padding: '0 12px', fontSize: 12, color: 'var(--srt)', borderColor: 'var(--srt)' }}>Delete…</button>}
                       {archivedView && isAdmin && <button type="button" onClick={() => bulk('restore')} className="btn btn-primary" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Restore</button>}
+                      {archivedView && <button type="button" onClick={() => purge(selectedAssets)} className="btn btn-secondary" style={{ height: 28, padding: '0 12px', fontSize: 12, color: 'var(--srt)', borderColor: 'var(--srt)' }}>Delete forever…</button>}
                       <span style={{ color: 'var(--b300)' }}>·</span>
                       <button type="button" onClick={() => setSelectedIds(new Set())} style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, color: 'var(--b700)', cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline' }}>Clear</button>
                     </div>
@@ -391,6 +407,7 @@ export default function Assets() {
                 onEdit={() => setModal(selected)}
                 onArchive={() => archiveAsset(selected.id)}
                 onRestore={() => doRestore(selected.id)}
+                onPurge={() => purge([selected])}
                 onRaiseWO={() => setWoAsset(selected)}
                 onCompleteMaintenance={() => setCompletingAsset(selected)}
                 onTransfer={canEdit ? () => setTransferList([selected]) : undefined}

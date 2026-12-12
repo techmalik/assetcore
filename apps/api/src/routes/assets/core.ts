@@ -1,4 +1,6 @@
-import { Router } from 'express'
+import { Router, type Request } from 'express'
+import type { PoolClient } from 'pg'
+import { deleteUploadedFile } from '../../files.js'
 import { z } from 'zod'
 import { withOrgContext } from '../../db.js'
 import { claimsFromReq, effectiveRole } from '../../claims.js'
@@ -445,13 +447,52 @@ coreRouter.post('/assets/transfer', requireCap('asset:update'), async (req, res)
 // the two administrator roles. Nothing is destroyed: the assets move to
 // Archived and `restore` brings them back. Declared before /assets/:id so
 // the word "bulk" is not read as an id.
-const bulkSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(1000), action: z.enum(['archive', 'restore']) })
+// What still points at an asset and keeps it from being deleted forever: work
+// that was done or is planned on it. Its own history (activity, maintenance
+// events, documents, depreciation, transfers) goes with it.
+const PURGE_BLOCKERS: Array<[string, string]> = [
+  ['work_orders', 'work orders'], ['pm_schedules', 'maintenance schedules'], ['pm_tasks', 'maintenance tasks'],
+  ['inspections', 'inspections'], ['defects', 'defects'], ['risk_assessments', 'risk assessments'],
+  ['compliance_licences', 'compliance licences'], ['compliance_audits', 'compliance audits'], ['devices', 'devices'],
+]
+
+/** Deletes archived assets for good, in the caller's transaction, and says
+ * which were kept and why. Files go after the transaction commits. */
+async function purgeArchived(c: PoolClient, req: Request, ids: string[]) {
+  const { rows: candidates } = await c.query('select id, ain, name, photos, documents from public.assets where id = any($1::uuid[]) and deleted_at is not null', [ids])
+  const kept: Array<{ ain: string; reasons: string[] }> = []
+  const files: string[] = []
+  let deleted = 0
+  for (const a of candidates) {
+    const reasons: string[] = []
+    for (const [table, label] of PURGE_BLOCKERS) {
+      const { rows } = await c.query(`select 1 from public.${table} where asset_id = $1 limit 1`, [a.id])
+      if (rows[0]) reasons.push(label)
+    }
+    const { rows: kids } = await c.query('select 1 from public.assets where parent_asset_id = $1 limit 1', [a.id])
+    if (kids[0]) reasons.push('assets fitted under it')
+    if (reasons.length) { kept.push({ ain: a.ain, reasons }); continue }
+    const { rows: docs } = await c.query('select storage_path from public.documents where asset_id = $1', [a.id])
+    for (const p of [...(a.photos ?? []), ...(a.documents ?? []).map((d: { url?: string }) => d?.url), ...docs.map((d) => d.storage_path)]) if (typeof p === 'string' && p) files.push(p)
+    await c.query('delete from public.assets where id = $1', [a.id])
+    await auditFromReq(c, req, { action: 'asset.purge', entityType: 'asset', entityId: a.id, before: { ain: a.ain, name: a.name } })
+    deleted++
+  }
+  return { deleted, kept, files }
+}
+
+const bulkSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(1000), action: z.enum(['archive', 'restore', 'purge']) })
 coreRouter.post('/assets/bulk', requireCap('asset:update'), async (req, res) => {
   const role = effectiveRole(req)
   if (role !== 'owner' && role !== 'admin') return res.status(403).json({ error: 'admins_only' })
   const parsed = bulkSchema.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
   const { ids, action } = parsed.data
+  if (action === 'purge') {
+    const out = await withOrgContext(claimsFromReq(req), (c) => purgeArchived(c, req, ids))
+    for (const f of out.files) await deleteUploadedFile(req.claims!.org_id!, f)
+    return res.json({ changed: out.deleted, kept: out.kept })
+  }
   const changed = await withOrgContext(claimsFromReq(req), async (c) => {
     // Row level security keeps this to the caller's organisation and sites;
     // an id outside them, or already in the asked-for state, is passed over.

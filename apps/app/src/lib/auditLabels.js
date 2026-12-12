@@ -32,6 +32,7 @@ const ACTION_LABEL = {
   'asset.update': 'Updated asset',
   'asset.archive': 'Archived asset',
   'asset.restore': 'Restored asset',
+  'asset.purge': 'Deleted asset forever',
   'asset.transfer': 'Transferred asset',
   'asset.attachment.add': 'Attached a file to asset',
   'asset.attachment.remove': 'Removed a file from asset',

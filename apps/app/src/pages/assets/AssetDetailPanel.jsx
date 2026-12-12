@@ -132,7 +132,7 @@ export function HealthBar({ score }) {
 // completion or health alert read at a glance without opening every entry.
 const ACTIVITY_DOT_C = { maintenance: 'var(--sgt)', alert: 'var(--srt)', inspection: 'var(--sat)', comment: 'var(--b400)', status_change: 'var(--b400)', attachment: 'var(--b400)' }
 
-export function AssetDetailPanel({ asset, canEdit, canWO, canCompleteMaintenance, onEdit, onArchive, onRestore, onRaiseWO, onCompleteMaintenance, onTransfer, onClose, refreshToken, allAssets = [], orgDepreciation = null }) {
+export function AssetDetailPanel({ asset, canEdit, canWO, canCompleteMaintenance, onEdit, onArchive, onRestore, onPurge, onRaiseWO, onCompleteMaintenance, onTransfer, onClose, refreshToken, allAssets = [], orgDepreciation = null }) {
   const can = useCan()
   // Where the asset has been. Own state, loaded beside the other lists below
   // and refetched on the same refreshToken, so a transfer made from this panel
@@ -525,7 +525,12 @@ export function AssetDetailPanel({ asset, canEdit, canWO, canCompleteMaintenance
         {/* Actions */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}>
           {archived ? (
-            canEdit && <button onClick={onRestore} className="btn btn-primary" style={{ width: '100%', height: 36, fontSize: 13 }}>Restore asset</button>
+            canEdit && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <button onClick={onRestore} className="btn btn-primary" style={{ width: '100%', height: 36, fontSize: 13 }}>Restore asset</button>
+                {onPurge && <button onClick={onPurge} className="btn btn-secondary" style={{ width: '100%', height: 36, fontSize: 13, color: 'var(--srt)', borderColor: 'var(--srt)' }}>Delete forever…</button>}
+              </div>
+            )
           ) : (
             <>
               {/* An inactive asset is at a shut-down site: completing maintenance

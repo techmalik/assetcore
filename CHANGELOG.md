@@ -5,6 +5,13 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Delete archived assets forever.** Under Archived, tick assets (or open
+  one) and choose **Delete forever**. An Admin or System Admin only; anyone
+  else is told to ask one of them. The asset goes with its photos, documents
+  and history, and its AIN can be used again. An asset that still has work
+  orders, schedules, inspections, defects, risks, compliance records, devices
+  or assets fitted under it stays archived, and the screen says why. Each
+  deletion is in the audit log with the AIN and name.
 - **Import can correct a register, not only add to it.** Three additions to
   Assets, Import:
   - an **old_ain** column renames an asset already in the register to the
