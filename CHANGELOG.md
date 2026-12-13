@@ -5,6 +5,10 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Imports by someone limited to some sites.** An Admin limited to certain
+  sites can now import into a site the same import creates; before, every row
+  was refused with "new row violates row-level security policy". A row for a
+  site they are not assigned to now says so in plain words.
 - **"A new version is ready" notice.** After a deploy, anyone with the app
   already open sees a card in the bottom-right corner within about five
   minutes (or as soon as they come back to the tab), with **Refresh now** and

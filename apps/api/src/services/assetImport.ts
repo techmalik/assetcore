@@ -157,6 +157,7 @@ async function run(c: PoolClient, rows: Array<Record<string, string>>, actor: Ac
   }
 
   const createdReferences = { categories: 0, locations: 0, sites: 0 }
+  const createdSiteIds: string[] = []
   if (opts.createMissing) {
     const audit = (action: string, entityType: string, entityId: string, after: unknown) =>
       writeAuditLog(c, { orgId: actor.orgId, actorId: actor.userId, ip: actor.ip ?? null, action, entityType, entityId, after })
@@ -172,6 +173,7 @@ async function run(c: PoolClient, rows: Array<Record<string, string>>, actor: Ac
         [s.name, s.location, locationId]
       )
       addSite(ins[0]); createdReferences.sites++
+      createdSiteIds.push(ins[0].id)
       await audit('site.create', 'site', ins[0].id, { ...ins[0], via: 'asset import' })
     }
     for (const name of missing.categories) {
@@ -182,6 +184,19 @@ async function run(c: PoolClient, rows: Array<Record<string, string>>, actor: Ac
     createdNames = missing
     missing = { categories: [], locations: [], sites: [] }
   }
+
+  // Someone limited to certain sites may still create a site here (an Admin
+  // can). The database lets them write only in the sites of their scope, which
+  // was worked out before this site existed, so it is added to their scope for
+  // the rest of this import. Otherwise every row for the new site is refused.
+  if (createdSiteIds.length) {
+    await c.query(
+      "select set_config('app.site_ids', array_to_string(current_site_ids() || $1::uuid[], ','), true) where current_site_ids() is not null",
+      [createdSiteIds]
+    )
+  }
+  const { rows: scopeRows } = await c.query('select current_site_ids() as ids')
+  const scope: Set<string> | null = scopeRows[0].ids ? new Set(scopeRows[0].ids) : null
 
   const out: ImportRowResult[] = []
   const firstRowOf = new Map<string, number>()
@@ -238,6 +253,12 @@ async function run(c: PoolClient, rows: Array<Record<string, string>>, actor: Ac
     if (r.location && !locByKey.has(lc(r.location))) { fail(`unknown location "${r.location}"`); continue }
     const siteId = r.site ? findSite(r.site, r.location ?? '') : null
     if (r.site && !siteId) { fail(`unknown site "${r.site}"`); continue }
+    // Said in words here; otherwise the database refuses the row with a
+    // message about a row-level security policy.
+    if (scope && !siteId) { fail('Give this row a site: you can only add assets to the sites you are assigned to'); continue }
+    if (scope && siteId && !scope.has(siteId)) {
+      fail(`You are not assigned to the site "${r.site}", so you cannot add assets to it. Ask an Admin to give you that site, or to run the import`); continue
+    }
 
     const status = parseStatus(r.status ?? '')
     if (status === null) { fail(`unrecognized status "${r.status}"`); continue }
@@ -374,7 +395,9 @@ async function run(c: PoolClient, rows: Array<Record<string, string>>, actor: Ac
       await c.query('release savepoint import_row')
     } catch (e: any) {
       await c.query('rollback to savepoint import_row')
-      fail(e?.message || 'insert failed')
+      fail(e?.code === '42501'
+        ? 'You do not have access to save this asset where the row puts it. Ask an Admin to check which sites you are assigned to'
+        : e?.message || 'insert failed')
     }
   }
   out.sort((a, b) => a.row - b.row)
