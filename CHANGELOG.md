@@ -5,6 +5,11 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **"A new version is ready" notice.** After a deploy, anyone with the app
+  already open sees a card in the bottom-right corner within about five
+  minutes (or as soon as they come back to the tab), with **Refresh now** and
+  **Later** (hides it for half an hour). Each build writes a `version.json`
+  that the open page compares with its own.
 - **Delete archived assets forever.** Under Archived, tick assets (or open
   one) and choose **Delete forever**. An Admin or System Admin only; anyone
   else is told to ask one of them. The asset goes with its photos, documents

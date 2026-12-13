@@ -42,3 +42,4 @@
 | 38 | Show in Usage if someone took a screenshot | Done as signs: Print Screen (Windows), print or PDF, copied text length. True screenshots cannot be seen by a browser. |
 | 39 | Repeated AINs in the Crown Flour sheet: a numbering system, a corrected sheet with old_ain, and import changes | Done. Sheet kept out of the repo (client data). Import: old_ain renames, Update these assets, [clear], Number the repeats. |
 | 40 | Delete archived assets forever, Admins only; others told to ask an Admin | Done. Assets with work against them stay archived. |
+| 41 | Tell people with the app open that a new version is ready, with a button to refresh | Done: bottom-right card, checked every 5 minutes and when the tab comes back into view. |
