@@ -44,3 +44,4 @@
 | 40 | Delete archived assets forever, Admins only; others told to ask an Admin | Done. Assets with work against them stay archived. |
 | 41 | Tell people with the app open that a new version is ready, with a button to refresh | Done: bottom-right card, checked every 5 minutes and when the tab comes back into view. |
 | 42 | David S. (Admin) import refused on every row: "row-level security policy" | Fixed: a site-limited Admin can import into a site the import creates; rows for sites outside their scope say so in words. |
+| 43 | The person who creates a site should get access to it | Done: site-limited creators get the site (and a location they create) added to their access, from Sites, Locations or an import. Audited. |

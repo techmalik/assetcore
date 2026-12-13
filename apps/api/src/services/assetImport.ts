@@ -54,6 +54,7 @@ type ImportOutcome = {
   // been created (createMissing) or when everything already matched.
   missing: Missing
   createdReferences: { categories: number; locations: number; sites: number }
+  createdIds: { sites: string[]; locations: string[] }
   // The same, by name, so a preview can say what it is about to add.
   createdNames: Missing
   // Rows given a new number because their AIN repeated an earlier row's.
@@ -158,12 +159,14 @@ async function run(c: PoolClient, rows: Array<Record<string, string>>, actor: Ac
 
   const createdReferences = { categories: 0, locations: 0, sites: 0 }
   const createdSiteIds: string[] = []
+  const createdLocationIds: string[] = []
   if (opts.createMissing) {
     const audit = (action: string, entityType: string, entityId: string, after: unknown) =>
       writeAuditLog(c, { orgId: actor.orgId, actorId: actor.userId, ip: actor.ip ?? null, action, entityType, entityId, after })
     for (const name of missing.locations) {
       const { rows: ins } = await c.query('insert into public.locations (org_id, name) values (current_org_id(), $1) returning id, name, code', [name])
       addLoc(ins[0]); createdReferences.locations++
+      createdLocationIds.push(ins[0].id)
       await audit('location.create', 'location', ins[0].id, { ...ins[0], via: 'asset import' })
     }
     for (const s of missing.sites) {
@@ -401,7 +404,7 @@ async function run(c: PoolClient, rows: Array<Record<string, string>>, actor: Ac
     }
   }
   out.sort((a, b) => a.row - b.row)
-  return { results: out, missing, createdReferences, createdNames, renumbered }
+  return { results: out, missing, createdReferences, createdIds: { sites: createdSiteIds, locations: createdLocationIds }, createdNames, renumbered }
 }
 
 export function importSummary(results: ImportRowResult[]) {

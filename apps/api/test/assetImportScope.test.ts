@@ -26,6 +26,9 @@ beforeAll(async () => {
   })
 })
 
+const scopeNames = () => withClient(async (c) => (await c.query(
+  "select coalesce(array_agg(s.name), '{}') as names from public.memberships m join public.users u on u.id = m.user_id join public.sites s on s.id = any(m.site_scope) where u.email = $1", [email])).rows[0].names as string[])
+
 async function send(rows: Array<Record<string, string>>, opts: Record<string, unknown> = {}) {
   const api = await apiAs(email)
   return api.post('/api/assets/import').send({ rows, ...opts })
@@ -41,6 +44,27 @@ describe('importing as someone limited to some sites', () => {
     // And the preview says the same before anything is kept.
     const preview = await send([{ ain: `SC-${s}-003`, name: 'Valve', site: `Other new site ${s}` }], { create_missing: true, dry_run: true })
     expect((preview.body.results as Result[])[0].status).toBe('created')
+  })
+
+  it('keeps the access afterwards: the new site is added to their sites, and a preview adds nothing', async () => {
+    const site = `Kept site ${s}`
+    await send([{ ain: `SC-${s}-301`, name: 'Valve', site }], { create_missing: true, dry_run: true })
+    expect(await scopeNames()).not.toContain(site)
+    await send([{ ain: `SC-${s}-301`, name: 'Valve', site }], { create_missing: true })
+    expect(await scopeNames()).toContain(site)
+    const api = await apiAs(email)
+    const list = await api.get(`/api/assets?q=SC-${s}-301`)
+    expect(JSON.stringify(list.body)).toContain(`SC-${s}-301`)
+    const log = await withClient(async (c) => (await c.query(
+      "select after from public.audit_log where action = 'membership.scope_grant' and actor_id = (select id from public.users where email = $1) order by created_at desc limit 1", [email])).rows[0])
+    expect(log.after).toMatchObject({ sites: [site], reason: 'created it' })
+  })
+
+  it('gets a site they add under Sites', async () => {
+    const api = await apiAs(email)
+    const res = await api.post('/api/sites').send({ name: `Added site ${s}`, location_id: null })
+    expect(res.status).toBe(201)
+    expect(await scopeNames()).toContain(`Added site ${s}`)
   })
 
   it('imports into a site they are assigned to', async () => {

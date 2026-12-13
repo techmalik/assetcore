@@ -128,6 +128,7 @@ const ACTION_LABEL = {
   'email.resend': 'Sent an email again',
   'user.role': 'Changed the role of',
   'user.access': 'Changed access for',
+  'membership.scope_grant': 'Got access to what they created:',
   'user.disable': 'Disabled',
   'user.enable': 'Re-enabled',
   'user.reset_password': 'Reset the password for',

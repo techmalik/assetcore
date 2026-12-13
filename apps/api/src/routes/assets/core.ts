@@ -13,6 +13,7 @@ import { isSiteShutdown, SITE_SHUTDOWN_ERROR } from '../../siteShutdown.js'
 import { ASSET_STATUSES, ASSET_DEPRECIATION_METHODS, LIFECYCLE_STATUSES, CRITICALITIES } from '@assetcore/domain'
 import { ASSET_SELECT, recomputeDerived, maintenanceDatesOrdered } from '../../services/assets.js'
 import { importAssets, importSummary } from '../../services/assetImport.js'
+import { giveCreatorAccess } from '../../auth/membership.js'
 import { readWorkbookRows, SpreadsheetError } from '../../services/assetImportRows.js'
 import { transferAssets } from '../../services/assetTransfer.js'
 import { parseOr400 } from '../../http/validate.js'
@@ -350,6 +351,7 @@ coreRouter.post('/assets/import', requireCap('asset:create'), async (req, res) =
     return { ...done, mayCreate }
   })
   if (!outcome) return res.status(403).json({ error: 'site_limited_cannot_create' })
+  if (!dryRun) await giveCreatorAccess({ orgId: req.claims!.org_id!, userId: req.claims!.sub, ip: req.ip ?? null }, { siteIds: outcome.createdIds.sites, locationIds: outcome.createdIds.locations })
   res.json({
     dry_run: dryRun,
     can_create_missing: outcome.mayCreate,

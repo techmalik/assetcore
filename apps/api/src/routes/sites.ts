@@ -5,6 +5,7 @@ import { claimsFromReq } from '../claims.js'
 import { requireCap } from '../middleware/rbac.js'
 import { auditFromReq } from '../audit.js'
 import { buildSet } from '../sqlUtil.js'
+import { giveCreatorAccess } from '../auth/membership.js'
 
 export const sitesRouter = Router()
 
@@ -133,14 +134,16 @@ sitesRouter.post('/sites', requireCap('org:manage'), async (req, res) => {
     // is given, upsert a location of that name and link it — so onboarding and
     // quick adds still produce the location→site hierarchy the app relies on.
     let locId = location_id ?? null
+    let newLocId: string | null = null
     if (!locId && region && region.trim()) {
       const { rows: loc } = await c.query(
         `insert into public.locations (org_id, name) values (current_org_id(), $1)
          on conflict (org_id, name) do update set name = excluded.name
-         returning id`,
+         returning id, (xmax = 0) as inserted`,
         [region.trim()]
       )
       locId = loc[0].id
+      if (loc[0].inserted) newLocId = loc[0].id
     }
     // The same site name twice under one location cannot be told apart in a
     // picker or matched by an import. The same name under another location is fine.
@@ -156,10 +159,14 @@ sitesRouter.post('/sites', requireCap('org:manage'), async (req, res) => {
     )
     const site = rows[0]
     await auditFromReq(c, req, { action: 'site.create', entityType: 'site', entityId: site.id, after: site })
-    return site
+    return { site, newLocId }
   })
   if (!row) return res.status(409).json({ error: 'duplicate_name' })
-  res.status(201).json(row)
+  await giveCreatorAccess(
+    { orgId: req.claims!.org_id!, userId: req.claims!.sub, ip: req.ip ?? null },
+    { siteIds: [row.site.id], locationIds: row.newLocId ? [row.newLocId] : [] }
+  )
+  res.status(201).json(row.site)
 })
 
 sitesRouter.patch('/sites/:id', requireCap('org:manage'), async (req, res) => {

@@ -5,6 +5,10 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **What you create, you can see.** Someone limited to certain sites or
+  locations who creates a site (Sites, or an import) or a location now has it
+  added to their own access, so they keep seeing it and its assets. Shown in
+  the audit log as "Got access to what they created". A preview grants nothing.
 - **Imports by someone limited to some sites.** An Admin limited to certain
   sites can now import into a site the same import creates; before, every row
   was refused with "new row violates row-level security policy". A row for a

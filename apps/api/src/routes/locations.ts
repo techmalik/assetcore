@@ -5,6 +5,7 @@ import { claimsFromReq } from '../claims.js'
 import { requireCap } from '../middleware/rbac.js'
 import { auditFromReq } from '../audit.js'
 import { buildSet } from '../sqlUtil.js'
+import { giveCreatorAccess } from '../auth/membership.js'
 
 export const locationsRouter = Router()
 
@@ -64,6 +65,7 @@ locationsRouter.post('/locations', requireCap('org:manage'), async (req, res) =>
     await auditFromReq(c, req, { action: 'location.create', entityType: 'location', entityId: loc.id, after: loc })
     return loc
   })
+  await giveCreatorAccess({ orgId: req.claims!.org_id!, userId: req.claims!.sub, ip: req.ip ?? null }, { locationIds: [row.id] })
   res.status(201).json(row)
 })
 
