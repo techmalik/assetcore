@@ -3,7 +3,7 @@
 //   npm run rescore:health -w @assetcore/api [-- <org id>]
 //
 // scripts/seed-dev.mjs runs this after seeding, so a fresh dev database
-// carries production's five-signal scores rather than a seeded number.
+// carries production's computed scores rather than a seeded number.
 import { ownerPool } from '../db.js'
 import { recomputeAllHealthScores } from '../healthService.js'
 

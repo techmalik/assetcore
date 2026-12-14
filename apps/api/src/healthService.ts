@@ -3,26 +3,19 @@
  * them, and handing the result to apply_asset_health() so the crossings still
  * fire. The maths itself lives in health.ts, which stays free of any database.
  *
- * This is where two implementations were reconciled, and it is worth being
- * explicit about what changed and why.
+ * Health follows the maintenance dates again: 100 at last_maintenance_at,
+ * falling to 0 at next_maintenance_at, the same rule as the retired SQL decay
+ * (recompute_asset_health_for, 0016). For a while the score came from five
+ * weighted signals instead (inspection, defects, overdue work, risk, age), and
+ * entering or updating the dates on an asset no longer moved it, which is what
+ * the people keeping those dates expected. The five signals remain only as the
+ * fallback for an asset that does not have both dates yet, so it carries a
+ * score that means something rather than whatever it last held.
  *
- * Before, health was a linear decay: 100 at last_maintenance_at falling to 0
- * at next_maintenance_at (recompute_asset_health_for, 0016). That is a
- * service-due countdown rather than a condition score — it says nothing about
- * what an inspection found, what defects are open, or how the asset has been
- * assessed for risk. Its one real virtue was everything built on top of it:
- * apply_asset_health() raises a real inspection at the 50% crossing, drafts a
- * work order at 30%, and notifies through the preference-aware helpers.
- *
- * So the score comes from health.ts now, and the automation is untouched. The
- * decay's signal is not lost — "overdue maintenance" is one of the five
- * weighted inputs, which is what the decay was approximating all along.
- *
- * One behaviour deliberately changed. Completing maintenance used to call
- * apply_asset_health(asset, 100) — a flat reset. An asset with three open
- * critical defects does not become perfect because someone greased it, so
- * those call sites now recompute instead. The score still rises, because the
- * overdue signal clears; it rises by the amount the evidence supports.
+ * Completing maintenance moves the window forward and recomputes, so the score
+ * returns to (near) 100 the same way the old flat reset did, and the
+ * crossings, notifications and auto work orders all still run through
+ * apply_asset_health().
  */
 import type { PoolClient, Pool } from 'pg'
 import { computeHealth, type HealthSignals, type HealthResult } from './health.js'
@@ -42,6 +35,9 @@ const SIGNALS_SQL = `
     a.org_id,
     a.criticality,
     a.health_score,
+    a.last_maintenance_at,
+    a.next_maintenance_at,
+    current_date::text                                     as today,
     coalesce(a.useful_life_years, cat.useful_life_years)   as useful_life_years,
     coalesce(a.install_date, a.purchase_date)              as in_service_date,
     insp.condition_rating,
@@ -100,6 +96,9 @@ type SignalRow = {
   org_id: string
   criticality: string | null
   health_score: number | null
+  last_maintenance_at: string | null
+  next_maintenance_at: string | null
+  today: string
   useful_life_years: string | number | null
   in_service_date: string | null
   condition_rating: number | null
@@ -123,6 +122,11 @@ function toSignals(row: SignalRow): HealthSignals {
     worst_risk_ref: row.worst_risk_ref,
     in_service_date: row.in_service_date,
     useful_life_years: row.useful_life_years == null ? null : Number(row.useful_life_years),
+    last_maintenance_at: row.last_maintenance_at,
+    next_maintenance_at: row.next_maintenance_at,
+    // The database's date, as the old SQL decay used, so the API's clock and
+    // time zone cannot shift an asset across a threshold a day early or late.
+    as_of: row.today,
   }
 }
 
@@ -159,7 +163,7 @@ async function applyScore(
 ): Promise<void> {
   await c.query(
     'update public.assets set health_score_components = $2::jsonb, health_score_computed_at = now() where id = $1',
-    [assetId, JSON.stringify({ components: result.components, weight_applied: result.weight_applied })]
+    [assetId, JSON.stringify({ basis: result.basis, components: result.components, weight_applied: result.weight_applied })]
   )
   // A null score means no signal had any evidence at all. Leave the existing
   // number alone rather than crossing every threshold on the way to zero.
@@ -180,7 +184,8 @@ async function recomputeAssetHealth(
 }
 
 /**
- * Nightly sweep, replacing the SQL decay loop.
+ * Nightly sweep. Moves every dated asset one day further down its window,
+ * which is what makes an asset approaching its service date decay.
  *
  * Returns how many assets were rescored. Called from jobs.ts on the owner
  * pool, which is why this takes a Queryable rather than a request client.

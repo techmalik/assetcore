@@ -3,6 +3,7 @@ import { ownerClient, USERS, ORG_A, SITE_A1 } from './fixtures.js'
 import { apiAs, uniqueSuffix, withClient } from './helpers.js'
 import { ownerPool } from '../src/db.js'
 import { previewAssetHealth, recomputeAllHealthScores } from '../src/healthService.js'
+import { computeHealth, type HealthSignals } from '../src/health.js'
 
 async function createHealthTestAsset(overrides: { healthScore?: number | null } = {}): Promise<string> {
   const client = ownerClient()
@@ -19,6 +20,71 @@ async function createHealthTestAsset(overrides: { healthScore?: number | null } 
     await client.end()
   }
 }
+
+// ---------------------------------------------------------------------------
+// Health follows the maintenance dates: 100 on the last service, 0 on the next
+// due date. Reported by an admin: entering both dates on an asset left the
+// score, and Network Health on the dashboard, exactly where they were.
+// ---------------------------------------------------------------------------
+const NO_SIGNALS: HealthSignals = {
+  condition_rating: null, condition_rated_on: null, open_defects: {}, overdue_pm: 0, overdue_work_orders: 0,
+  criticality: 'critical', worst_risk_score: null, worst_risk_ref: null, in_service_date: null, useful_life_years: null,
+}
+
+describe('health from the maintenance dates', () => {
+  const dated = (last: string, next: string, asOf: string) =>
+    computeHealth({ ...NO_SIGNALS, last_maintenance_at: last, next_maintenance_at: next, as_of: asOf })
+
+  it('counts down in a straight line from the last service to the next', () => {
+    expect(dated('2026-01-01', '2026-04-11', '2026-01-01').score).toBe(100) // 100-day window, day 0
+    expect(dated('2026-01-01', '2026-04-11', '2026-02-20').score).toBe(50)
+    expect(dated('2026-01-01', '2026-04-11', '2026-03-22').score).toBe(20)
+    expect(dated('2026-01-01', '2026-04-11', '2026-04-11').score).toBe(0)
+  })
+
+  it('stays at 0 once overdue and says by how long', () => {
+    const r = dated('2026-01-01', '2026-04-11', '2026-04-14')
+    expect(r.score).toBe(0)
+    expect(r.components[0].detail).toContain('3 days overdue')
+  })
+
+  it('ignores the other signals when both dates are set', () => {
+    const r = computeHealth({
+      ...NO_SIGNALS, open_defects: { critical: 3 }, overdue_pm: 2,
+      last_maintenance_at: '2026-01-01', next_maintenance_at: '2026-04-11', as_of: '2026-02-20',
+    })
+    expect(r.basis).toBe('maintenance_dates')
+    expect(r.score).toBe(50)
+    expect(r.weight_applied).toBe(100)
+    expect(r.components).toHaveLength(1)
+  })
+
+  it('falls back to the signals without both dates', () => {
+    const r = computeHealth({ ...NO_SIGNALS, last_maintenance_at: '2026-01-01', next_maintenance_at: null, as_of: '2026-02-20' })
+    expect(r.basis).toBe('signals')
+    expect(r.components).toHaveLength(5)
+  })
+
+  it('moves the stored score when an asset\'s dates are edited', async () => {
+    const assetId = await createHealthTestAsset({ healthScore: 100 })
+    const d = await withClient(async (c) => (await c.query(
+      `select (current_date - 30)::text as last, (current_date + 60)::text as next, (current_date + 10)::text as soon`
+    )).rows[0])
+    const api = await apiAs(USERS.ownerA.email)
+    const scoreOf = async () => withClient(async (c) =>
+      (await c.query('select health_score from public.assets where id = $1', [assetId])).rows[0].health_score)
+
+    expect((await api.patch(`/api/assets/${assetId}`).send({ last_maintenance_at: d.last, next_maintenance_at: d.next })).status).toBe(200)
+    expect(await scoreOf()).toBe(67) // 60 of 90 days left
+
+    expect((await api.patch(`/api/assets/${assetId}`).send({ next_maintenance_at: d.soon })).status).toBe(200)
+    expect(await scoreOf()).toBe(25) // 10 of 40 days left
+
+    const health = await api.get(`/api/assets/${assetId}/health`)
+    expect(health.body.basis).toBe('maintenance_dates')
+    expect(health.body.score).toBe(25)
+  })
+})
 
 describe('nightly rescore', () => {
   // The nightly job (jobs.ts) rescores through recomputeAllHealthScores, the
@@ -143,25 +209,13 @@ describe('threshold crossing: maintenance / auto work order (configurable, defau
 })
 
 // These replace an older test that PATCHed health_score directly — that path
-// is gone (see below). Note that the maintenance dates are no longer the lever
-// on health they were under the SQL decay; see the note inside the first test.
+// is gone (see below). The maintenance dates are the lever on health.
 describe('date changes recompute health synchronously (no waiting for the cron)', () => {
-  // This used to assert health_score === 5 and an auto-WO, both read straight
-  // off recompute_asset_health_for()'s linear decay: 95 days elapsed of a
-  // 100-day window => 5%. That was only ever true because the asset PATCH
-  // route still called the legacy SQL decay after the five-signal engine had
-  // replaced it everywhere else — and because it did, the same request wrote
-  // health_score without refreshing health_score_components, so the number and
-  // the "Show the working" breakdown that is supposed to explain it drifted
-  // apart on every ordinary save (UAT round 2).
-  //
-  // The route now goes through refreshAssetHealth() like every other write, so
-  // the decay is one weighted signal among five rather than the whole score,
-  // and pinning an exact 5 would pin the bug back in place. What this test is
-  // actually named for — the recompute happening inside the request rather
-  // than at 01:00 tomorrow — is asserted directly instead, together with the
-  // score and its breakdown agreeing. The 30% auto-WO crossing keeps its own
-  // coverage in the apply_asset_health tests above.
+  // The recompute happens inside the request rather than at 01:00 tomorrow,
+  // through refreshAssetHealth() like every other write, so the stored
+  // breakdown is rewritten with the score and "Show the working" always
+  // explains the number above it (UAT round 2). The 30% auto-WO crossing keeps
+  // its own coverage in the apply_asset_health tests above.
   it('PATCHing the maintenance window rescores the asset within the same request/response cycle', async () => {
     const assetId = await createHealthTestAsset({ healthScore: 40 })
     const api = await apiAs(USERS.ownerA.email)
@@ -194,16 +248,12 @@ describe('date changes recompute health synchronously (no waiting for the cron)'
       )
       expect(Math.round((points / breakdown.weight_applied) * 100)).toBe(asset.health_score)
 
-      // Worth stating plainly, because the block comment above this test used
-      // to claim the opposite: under the five-signal engine the asset's own
-      // maintenance dates are not a health input at all. The "Overdue
-      // maintenance" signal reads overdue PM tasks and work orders past SLA
-      // (health.ts:13), so moving these dates triggers the recompute without
-      // being one of the things it measures. That is why nothing here asserts
-      // a particular score — only that the recompute ran and agrees with
-      // itself.
-      const maintenance = breakdown.components.find((comp: { key: string }) => comp.key === 'maintenance')
-      expect(maintenance).toBeTruthy()
+      // The dates are the score: 5 of 100 days left in the window. (A range,
+      // not 5 exactly, so a test run across midnight UTC cannot flake.)
+      expect(breakdown.basis).toBe('maintenance_dates')
+      expect(breakdown.components.map((comp: { key: string }) => comp.key)).toEqual(['schedule'])
+      expect(asset.health_score).toBeGreaterThanOrEqual(4)
+      expect(asset.health_score).toBeLessThanOrEqual(6)
     })
   })
 
@@ -223,13 +273,8 @@ describe('date changes recompute health synchronously (no waiting for the cron)'
     // The point of this test is that the score is there in the create
     // response rather than at the next cron run — that still holds.
     //
-    // The value changed with the model. It used to be 50: health was a linear
-    // decay and this asset sits halfway through its maintenance window. It is
-    // now 95, from the four signals a brand-new asset actually has evidence
-    // for — no open defects (100), nothing overdue (100), medium criticality
-    // (80), and no inspection or in-service date to read, so those two are
-    // left out and the rest renormalised. See apps/api/src/health.ts.
-    expect(res.body.health_score).toBe(95)
+    // Halfway through its maintenance window, so 50.
+    expect(res.body.health_score).toBe(50)
   })
 
   it('rejects a body that still tries to set health_score', async () => {
@@ -267,17 +312,14 @@ describe('maintenance completion recomputes health and moves the window forward'
         'select health_score, last_maintenance_at, next_maintenance_at from public.assets where id = $1',
         [assetId]
       )
-      // Completion used to force the score to 100. It now recomputes, which
-      // is the point: an asset with three open critical defects does not
-      // become perfect because someone serviced it. This asset has none, so
-      // it scores 95 — the four signals it has evidence for.
-      expect(rows[0].health_score).toBe(95)
+      // Serviced today, so the new window starts today and the score is 100.
+      expect(rows[0].health_score).toBe(100)
       expect(rows[0].next_maintenance_at > rows[0].last_maintenance_at).toBe(true)
 
       // And the figure is stable: the score is derived, so recomputing it
       // immediately afterwards must not move it.
       const { rows: again } = await c.query('select health_score from public.assets where id = $1', [assetId])
-      expect(again[0].health_score).toBe(95)
+      expect(again[0].health_score).toBe(100)
     })
   })
 })

@@ -114,10 +114,9 @@ maintenanceEventsRouter.post(
         'update public.assets set last_maintenance_at = $2, next_maintenance_at = $3 where id = $1',
         [asset.id, completed_at, next_maintenance_at]
       )
-      // Was apply_asset_health(asset, 100) — a flat reset. The score is now
-      // computed from five signals, so servicing an asset clears its overdue
-      // maintenance signal and the rest still counts. The crossings fire from
-      // inside the recompute exactly as before.
+      // Health follows the maintenance window just moved forward, so this
+      // brings the score back up (to 100 when completed today). The crossings
+      // fire from inside the recompute.
       await refreshAssetHealth(c, asset.id, req.claims!.sub)
 
       const activityBody = 'Maintenance completed.' + (notes ? ` ${notes}` : '')

@@ -5,6 +5,14 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Health follows the maintenance dates again.** An asset with a last and
+  a next maintenance date scores 100 on the day it was serviced, falling in a
+  straight line to 0 on the day the next service is due (0 once overdue).
+  Entering or changing the dates now moves the asset's score, and with it
+  Network Health on the dashboard, straight away. An asset without both
+  dates keeps the score worked out from inspections, defects, overdue work,
+  risk and age until its dates are filled in. Under **Show the working** the
+  asset panel says which of the two the score came from.
 - **What you create, you can see.** Someone limited to certain sites or
   locations who creates a site (Sites, or an import) or a location now has it
   added to their own access, so they keep seeing it and its assets. Shown in

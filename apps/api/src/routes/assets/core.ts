@@ -96,9 +96,8 @@ const assetInput = z.object({
   tags: z.array(z.string().min(1)).optional(),
   notes: z.string().nullable().optional(),
 
-  // Required on create (and never clearable via PATCH). They came in for the
-  // linear-decay health pass, since retired; maintenance completion still
-  // moves this window forward, and the register shows it.
+  // Required on create (and never clearable via PATCH). Health is scored from
+  // this window (healthService.ts), and maintenance completion moves it on.
   last_maintenance_at: z.string().min(1),
   next_maintenance_at: z.string().min(1),
 // strict() so a body still carrying a derived field — health_score, nbv_cents,
@@ -140,9 +139,10 @@ coreRouter.get('/assets/by-ain/:ain', requireCap('asset:read'), async (req, res)
  * The condition score, taken apart.
  *
  * Read-only: the score is derived and there is no manual override to offer.
- * This exists so the asset panel can show the working — five weighted signals,
- * each with its own sub-score and a sentence saying what it was read from —
- * rather than restating a number nobody can interrogate.
+ * This exists so the asset panel can show the working — the maintenance window
+ * it was read from, or for an asset without dates the five weighted signals,
+ * each with its own sub-score — rather than restating a number nobody can
+ * interrogate.
  */
 coreRouter.get('/assets/:id/health', requireCap('asset:read'), async (req, res) => {
   const health = await withOrgContext(claimsFromReq(req), (c) => previewAssetHealth(c, String(req.params.id)))
@@ -393,13 +393,9 @@ coreRouter.patch('/assets/:id', requireCap('asset:update'), async (req, res) => 
     const { rows } = await c.query(`update public.assets set ${setSql} where id = $1 returning id`, [req.params.id, ...values])
     if (!rows[0]) return null
     if (touchesHealth) {
-      // The five-signal engine, not recompute_asset_health_for(). The legacy
-      // SQL decay writes health_score from the maintenance window alone and
-      // leaves health_score_components and health_score_computed_at untouched,
-      // so every asset edit — the form always submits both maintenance dates —
-      // overwrote the headline with a number the stored breakdown does not
-      // explain. "Show the working" then reconciled to a different total than
-      // the score printed above it.
+      // Through the health engine, which scores from these dates and stores
+      // the breakdown alongside, so "Show the working" always explains the
+      // number printed above it.
       //
       // Attributed to the caller, so the resulting asset_activity alert names
       // whoever moved the dates rather than looking like a cron event.

@@ -3,6 +3,15 @@
  * request context — so a score can be reasoned about, tested, and above all
  * explained back to the person looking at it.
  *
+ * The maintenance dates come first. An asset with both a last and a next
+ * maintenance date scores on that window alone: 100 on the day it was serviced,
+ * falling in a straight line to 0 on the day the next service is due, and 0
+ * once that day has passed. This is the original rule, brought back because
+ * people keep these dates up to date and expect the score to follow them.
+ *
+ * The five weighted signals below are only the fallback, for an asset that
+ * does not yet have both dates.
+ *
  * Until now `assets.health_score` was a 0-100 integer somebody typed into a
  * form, and the UI said so. This is what replaces it: five weighted signals,
  * each with its own sub-score and a sentence saying where it came from.
@@ -28,7 +37,7 @@ export const HEALTH_WEIGHTS = {
   age: 15,
 } as const
 
-type HealthComponentKey = keyof typeof HEALTH_WEIGHTS
+type HealthComponentKey = keyof typeof HEALTH_WEIGHTS | 'schedule'
 
 /** Points knocked off the defect sub-score per open defect, by severity. Four
  * critical defects, or ten major ones, take that signal to zero. */
@@ -72,6 +81,10 @@ export type HealthSignals = {
   in_service_date: string | null
   /** From the asset, else its category default. */
   useful_life_years: number | null
+  /** The asset's maintenance window (YYYY-MM-DD). When both are set, and
+   * next is after last, they alone decide the score. */
+  last_maintenance_at?: string | null
+  next_maintenance_at?: string | null
   /** Defaults to today; injectable so tests don't drift. */
   as_of?: string
 }
@@ -91,6 +104,9 @@ export type HealthComponent = {
 export type HealthResult = {
   /** 0-100, or null when no signal had any evidence at all. */
   score: number | null
+  /** What the score was read from: the maintenance dates, or, for an asset
+   * without both dates, the five weighted signals. */
+  basis: 'maintenance_dates' | 'signals'
   components: HealthComponent[]
   /** Sum of the weights that actually counted, out of 100. */
   weight_applied: number
@@ -210,8 +226,46 @@ function ageComponent(s: HealthSignals): HealthComponent {
   }
 }
 
+/** Whole days from one YYYY-MM-DD date to another. */
+function daysBetween(from: string, to: string): number | null {
+  const a = Date.parse(`${from}T00:00:00Z`)
+  const b = Date.parse(`${to}T00:00:00Z`)
+  if (Number.isNaN(a) || Number.isNaN(b)) return null
+  return Math.round((b - a) / (24 * 60 * 60 * 1000))
+}
+
 /**
- * Scores an asset from its signals.
+ * The maintenance-window score, or null when the asset has no usable window
+ * (a date missing, or next not after last).
+ */
+function scheduleHealth(s: HealthSignals): HealthResult | null {
+  const last = s.last_maintenance_at
+  const next = s.next_maintenance_at
+  if (!last || !next) return null
+  const today = s.as_of ?? new Date().toISOString().slice(0, 10)
+  const window = daysBetween(last, next)
+  const remaining = daysBetween(today, next)
+  if (window == null || remaining == null || window <= 0) return null
+
+  const score = clamp(Math.round((100 * remaining) / window))
+  const span = `Last maintained ${fmtDate(last)}, next due ${fmtDate(next)}.`
+  const detail = remaining > 0
+    ? `${span} ${plural(remaining, 'day')} of ${window} left before the next service.`
+    : remaining === 0
+      ? `${span} The next service is due today.`
+      : `${span} The next service is ${plural(-remaining, 'day')} overdue.`
+
+  return {
+    score,
+    basis: 'maintenance_dates',
+    components: [{ key: 'schedule', label: 'Maintenance schedule', weight: 100, score, points: score, detail }],
+    weight_applied: 100,
+  }
+}
+
+/**
+ * Scores an asset: from its maintenance dates when it has both, otherwise
+ * from its signals.
  *
  * The total is the weighted mean over the components that had evidence, so a
  * sparsely-populated asset gets a fair score out of the signals it does have
@@ -221,6 +275,9 @@ function ageComponent(s: HealthSignals): HealthComponent {
  * exists.
  */
 export function computeHealth(signals: HealthSignals): HealthResult {
+  const fromDates = scheduleHealth(signals)
+  if (fromDates) return fromDates
+
   const components = [
     inspectionComponent(signals),
     defectComponent(signals),
@@ -235,5 +292,5 @@ export function computeHealth(signals: HealthSignals): HealthResult {
     ? null
     : Math.round(scored.reduce((sum, c) => sum + (c.points as number), 0) * (100 / weightApplied))
 
-  return { score, components, weight_applied: weightApplied }
+  return { score, basis: 'signals', components, weight_applied: weightApplied }
 }

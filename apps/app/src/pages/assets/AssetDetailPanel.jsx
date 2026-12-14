@@ -23,9 +23,9 @@ import { PMTaskCompleteModal } from './assetModals.jsx'
 /**
  * The condition score, with its working shown.
  *
- * The score used to be a linear decay between the maintenance dates, and this
- * panel used to say so. It is now five weighted signals, so showing only the
- * total would swap one unexplained figure for another — every component is
+ * The score is a countdown between the maintenance dates: 100 on the day the
+ * asset was serviced, 0 on the day the next service is due. An asset without
+ * both dates falls back to five weighted signals, and then every component is
  * listed with its own sub-score and the sentence saying where it came from,
  * including the ones that had no evidence and were left out of the average.
  *
@@ -49,6 +49,7 @@ function ConditionPanel({ asset }) {
 
   const score = asset.health_score
   const scored = health ? health.components.filter((c) => c.score != null).length : null
+  const fromDates = health?.basis === 'maintenance_dates'
 
   return (
     <div style={{ background: 'var(--n50)', border: 'var(--bdr)', borderRadius: 6, padding: '14px 16px' }}>
@@ -67,7 +68,9 @@ function ConditionPanel({ asset }) {
           <div style={{ fontWeight: 600, color: 'var(--n800)', marginBottom: 4 }}>{healthLabel(score)}</div>
           <div style={{ fontSize: 11, color: 'var(--n500)' }}>
             {health
-              ? `Calculated from ${scored} of ${health.components.length} signals${asset.health_score_computed_at ? `, last on ${fmtDate(asset.health_score_computed_at)}` : ''}.`
+              ? `${fromDates
+                  ? 'Calculated from the maintenance dates'
+                  : `No maintenance dates yet, so calculated from ${scored} of ${health.components.length} signals`}${asset.health_score_computed_at ? `, last on ${fmtDate(asset.health_score_computed_at)}` : ''}.`
               : err || 'Reading the signals…'}
           </div>
         </div>
