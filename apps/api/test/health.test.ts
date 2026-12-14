@@ -86,6 +86,38 @@ describe('health from the maintenance dates', () => {
   })
 })
 
+describe('threshold alerts reach the person whose edit crossed them (0041)', () => {
+  it('emails the editor about the inspection and work order their date change raised', async () => {
+    const assetId = await createHealthTestAsset({ healthScore: 100 })
+    const d = await withClient(async (c) => (await c.query(
+      `select (current_date - 95)::text as last, (current_date + 5)::text as next`
+    )).rows[0])
+    const api = await apiAs(USERS.ownerA.email)
+
+    // 5 of 100 days left: down through both the 50% and the 30% thresholds.
+    const res = await api.patch(`/api/assets/${assetId}`).send({ last_maintenance_at: d.last, next_maintenance_at: d.next })
+    expect(res.status).toBe(200)
+
+    await withClient(async (c) => {
+      const { rows } = await c.query(
+        `select kind, email_state, actor_id from public.notifications
+          where user_id = $1 and entity_type = 'asset' and entity_id = $2 order by kind`,
+        [USERS.ownerA.id, assetId]
+      )
+      expect(rows.map((r) => r.kind)).toEqual(['inspection_due', 'maintenance_due'])
+      for (const r of rows) expect(r.email_state).toBe('pending')
+
+      // The asset's history still says who moved the dates.
+      const { rows: activity } = await c.query(
+        `select user_id from public.asset_activity where asset_id = $1 and kind = 'alert'`,
+        [assetId]
+      )
+      expect(activity.length).toBe(2)
+      for (const a of activity) expect(a.user_id).toBe(USERS.ownerA.id)
+    })
+  })
+})
+
 describe('nightly rescore', () => {
   // The nightly job (jobs.ts) rescores through recomputeAllHealthScores, the
   // five-signal engine. This pins that what it stores is what the engine

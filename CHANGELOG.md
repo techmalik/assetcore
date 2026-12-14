@@ -13,6 +13,11 @@ first licensed release shipped to a client (NGML).
   dates keeps the score worked out from inspections, defects, overdue work,
   risk and age until its dates are filled in. Under **Show the working** the
   asset panel says which of the two the score came from.
+- **Health alerts reach whoever caused them.** When an asset's health falls
+  through the inspection or maintenance threshold, the alert and its email
+  now go to the person whose edit tipped it over as well. Before, the
+  editor was left out, so an admin updating maintenance dates never heard
+  about the inspection or work order their change raised.
 - **What you create, you can see.** Someone limited to certain sites or
   locations who creates a site (Sites, or an import) or a location now has it
   added to their own access, so they keep seeing it and its assets. Shown in
