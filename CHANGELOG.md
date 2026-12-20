@@ -5,6 +5,26 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **One email, however many assets.** Notices of the same kind waiting for the
+  same person now go out as one email that lists them ("12 maintenance tasks
+  are due soon"), instead of one email each. Nothing changes in the app: every
+  notice is still in the bell with its own link. A single notice is emailed as
+  before.
+- **Approval notices to everyone involved.** Each step of a request (sent,
+  step approved, forwarded, returned, sent again, accepted, rejected,
+  discarded, withdrawn) is now told to the requester, everyone who has acted on
+  it, and the people on the record it is about, such as the technician doing
+  the job. Withdrawing a request used to tell nobody. These arrive as
+  **Approval progress**, which can be switched off under Notifications,
+  Preferences.
+- **Station operators and units.** A site can name one or more **station
+  operators** (Admin, Sites), and a person can belong to one or more
+  **Categories** (Admin, Users & Roles, Access). Both are told when an
+  inspection or a maintenance task is raised, when it goes overdue, and when
+  one is due soon with nobody assigned, alongside whoever it is assigned to.
+  The unit is the Category of the asset's type, and its members are told only
+  about sites they can see.
+
 - **Categories and Asset Types.** What was called a category (Valve,
   Compressor) is now an **Asset Type**, and each type belongs to a **Category**:
   the unit that looks after it. Every organisation starts with Electrical,

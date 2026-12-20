@@ -6,7 +6,7 @@ import { requireCap } from '../../middleware/rbac.js'
 import { auditFromReq } from '../../audit.js'
 import {
   loadApproval, notifyApprovalUser, notifyApprovalRole, eligibleAssignee, insertDirectApproval, applyDirectOutcome,
-  recordApprovalEvent,
+  recordApprovalEvent, notifyApprovalInvolved, nameOf,
 } from '../../approvalRouting.js'
 import { APPROVAL_ENTITY_TYPES, APPROVAL_KINDS } from '@assetcore/domain'
 import { RULE_SELECT, noticeCtx } from './shared.js'
@@ -98,6 +98,10 @@ matrixRouter.post('/approvals', requireCap('approval:create'), async (req, res) 
       body: `Step 1 of ${rule.levels.length} under "${rule.name}".`,
       entityId: approval.id,
     })
+    // The people working on the record hear that it has gone for approval.
+    await notifyApprovalInvolved(c, noticeCtx(req),
+      { id: approval.id, entity_type: d.entity_type, entity_id: d.entity_id, requester_id: req.claims!.sub },
+      { title: `Sent for approval: ${d.title || d.kind}`, body: `Step 1 of ${rule.levels.length}, with ${first.label || first.role_key}.` })
     await auditFromReq(c, req, {
       action: 'approval.submit',
       entityType: 'approval', entityId: approval.id, after: { ...d, rule: rule.name, levels: rule.levels.length }})
@@ -161,6 +165,9 @@ matrixRouter.post('/approvals/:id/approve', requireCap('approval:decide'), async
         body: notes || 'Accepted and kept on record.',
         entityId: ap.id,
       })
+      await notifyApprovalInvolved(c, noticeCtx(req), ap,
+        { title: `Accepted: ${ap.title || ap.kind}`, body: `Accepted by ${await nameOf(c, req.claims!.sub)}.${notes ? ` ${notes}` : ''}` },
+        [ap.requester_id])
       await applyDirectOutcome(c, ap, 'approved', req.claims!.sub, notes, req.ip ?? null)
       await auditFromReq(c, req, {
       action: 'approval.approve',
@@ -191,6 +198,14 @@ matrixRouter.post('/approvals/:id/approve', requireCap('approval:decide'), async
         body: `Signed off at step ${ap.level} of ${ap.max_levels}.`,
         entityId: ap.id,
       })
+      await notifyApprovalInvolved(c, noticeCtx(req), ap,
+        { title: `Approved: ${ap.title || ap.kind}`, body: `Fully approved. The last step was signed by ${await nameOf(c, req.claims!.sub)}.` },
+        [ap.requester_id])
+      // The others who could have signed this step no longer need to.
+      await notifyApprovalRole(c, noticeCtx(req), ap.current_role_key, {
+        kind: 'approval_update', title: `No longer waiting on you: ${ap.title || ap.kind}`,
+        body: `Approved by ${await nameOf(c, req.claims!.sub)}.`, entityId: ap.id,
+      })
     } else {
       const { rows: next } = await c.query(
         'select role_key from public.approval_rule_levels where rule_id = $1 and level = $2',
@@ -212,6 +227,9 @@ matrixRouter.post('/approvals/:id/approve', requireCap('approval:decide'), async
           body: 'Signed off at the final step available on its rule.',
           entityId: ap.id,
         })
+        await notifyApprovalInvolved(c, noticeCtx(req), ap,
+          { title: `Approved: ${ap.title || ap.kind}`, body: `Fully approved. The last step was signed by ${await nameOf(c, req.claims!.sub)}.` },
+          [ap.requester_id])
       } else {
         await c.query(
           'update public.approvals set level = level + 1, current_role_key = $2 where id = $1',
@@ -222,6 +240,16 @@ matrixRouter.post('/approvals/:id/approve', requireCap('approval:decide'), async
           title: `Approval needed: ${ap.title || ap.kind}`,
           body: `Step ${ap.level + 1} of ${ap.max_levels}.`,
           entityId: ap.id,
+        })
+        // The requester, the earlier signers and the people on the record
+        // see it move, rather than hearing nothing until the last step.
+        await notifyApprovalInvolved(c, noticeCtx(req), ap, {
+          title: `Step ${ap.level} of ${ap.max_levels} approved: ${ap.title || ap.kind}`,
+          body: `Approved by ${await nameOf(c, req.claims!.sub)}. Now waiting on step ${ap.level + 1}.`,
+        })
+        await notifyApprovalRole(c, noticeCtx(req), ap.current_role_key, {
+          kind: 'approval_update', title: `No longer waiting on you: ${ap.title || ap.kind}`,
+          body: `Step ${ap.level} was approved by ${await nameOf(c, req.claims!.sub)}.`, entityId: ap.id,
         })
       }
     }
@@ -279,6 +307,13 @@ matrixRouter.post('/approvals/:id/reject', requireCap('approval:decide'), async 
       body: notes || `Rejected at step ${ap.level} of ${ap.max_levels}.`,
       entityId: ap.id,
     })
+    await notifyApprovalInvolved(c, noticeCtx(req), ap,
+      { title: `Rejected: ${ap.title || ap.kind}`, body: `Rejected by ${await nameOf(c, req.claims!.sub)} at step ${ap.level} of ${ap.max_levels}.${notes ? ` ${notes}` : ''}` },
+      [ap.requester_id])
+    await notifyApprovalRole(c, noticeCtx(req), ap.current_role_key, {
+      kind: 'approval_update', title: `No longer waiting on you: ${ap.title || ap.kind}`,
+      body: `Rejected by ${await nameOf(c, req.claims!.sub)}.`, entityId: ap.id,
+    })
     await auditFromReq(c, req, {
       action: 'approval.reject',
       entityType: 'approval', entityId: ap.id, before: { level: ap.level }, after: { notes }})
@@ -315,6 +350,13 @@ matrixRouter.post('/approvals/:id/recall', requireCap('approval:create'), async 
       [ap.id]
     )
     await recordApprovalEvent(c, ap, 'recalled', effectiveRole(req), notes)
+    // A recall used to tell nobody, so the reviewer kept a request in their
+    // notifications that was no longer theirs to decide.
+    const withdrawn = { title: `Withdrawn: ${ap.title || ap.kind}`, body: `${await nameOf(c, req.claims!.sub, 'The requester')} withdrew it. No decision is needed.${notes ? ` ${notes}` : ''}` }
+    await notifyApprovalInvolved(c, noticeCtx(req), ap, withdrawn)
+    if (ap.route !== 'direct' && ap.current_role_key) {
+      await notifyApprovalRole(c, noticeCtx(req), ap.current_role_key, { kind: 'approval_update', ...withdrawn, entityId: ap.id })
+    }
     await auditFromReq(c, req, {
       action: 'approval.recall',
       entityType: 'approval', entityId: ap.id, after: { notes }})

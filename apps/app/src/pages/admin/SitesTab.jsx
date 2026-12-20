@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { showDone } from '../../lib/ToastContext'
 import { listSites, createSite, updateSite, softDeleteSite, shutdownSite, reopenSite } from '../../lib/db/sites.js'
 import { listLocations } from '../../lib/db/locations.js'
+import { listOrgUsers } from '../../lib/db/orgMembers.js'
+import { Chip } from './accessFields.jsx'
 import { useToast } from '../../lib/ToastContext'
 import { errorText } from '../../lib/errors'
 import { useConfirm } from '../../lib/ConfirmContext'
@@ -14,8 +16,10 @@ import EmptyState from '../../components/EmptyState.jsx'
 
 // ── Sites Tab ────────────────────────────────────────────────────────────────
 
-function SiteModal({ site, locations, onClose, onSave }) {
+function SiteModal({ site, locations, people, onClose, onSave }) {
   const { form, set } = useForm({ name: site?.name || '', code: site?.code || '', region: site?.region || '', location_id: site?.location_id || '' })
+  const [operators, setOperators] = useState(site?.operator_ids || [])
+  const toggleOperator = (id) => setOperators((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
 
@@ -24,17 +28,17 @@ function SiteModal({ site, locations, onClose, onSave }) {
     if (!form.name.trim() || !form.code.trim()) { setErr('Name and code are required.'); return }
     setSaving(true)
     try {
-      const payload = { ...form, location_id: form.location_id || null }
+      const payload = { ...form, location_id: form.location_id || null, operator_ids: operators }
       if (site) await updateSite(site.id, payload)
       else { await createSite(payload); showDone('Site created', `${form.name.trim()} can now be chosen for assets and work.`) }
       onSave()
-    } catch (ex) { setErr(errorText(ex)); setSaving(false) }
+    } catch (ex) { setErr(errorText(ex, undefined, { invalid_operator: 'A station operator has to be an active member of this organisation.' })); setSaving(false) }
   }
 
   return (
     <Modal
       title={site ? 'Edit Site' : 'Add Site'}
-      width={400}
+      width={440}
       as="form"
       onSubmit={submit}
       onClose={onClose}
@@ -60,6 +64,18 @@ function SiteModal({ site, locations, onClose, onSave }) {
           <option value="">— Unassigned —</option>
           {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
+      </Field>
+      <Field label="Station operators"
+        hint="Told about every inspection and maintenance task at this site, alongside whoever it is assigned to.">
+        {people.length === 0
+          ? <div style={{ fontSize: 12, color: 'var(--n500)' }}>Add people under Users &amp; Roles first.</div>
+          : (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 150, overflowY: 'auto' }}>
+              {people.map((u) => (
+                <Chip key={u.id} on={operators.includes(u.id)} onClick={() => toggleOperator(u.id)}>{u.full_name || u.email}</Chip>
+              ))}
+            </div>
+          )}
       </Field>
       <FormError>{err}</FormError>
     </Modal>
@@ -120,10 +136,11 @@ export default function SitesTab() {
   const toast = useToast()
   // Locations only label the cards, so the list still shows without them.
   const { data, loading, error, reload: load } = useResource(
-    () => Promise.all([listSites(), listLocations().catch(() => [])]).then(([sites, locations]) => ({ sites, locations })),
-    [], { initial: { sites: [], locations: [] }, keepPrevious: true },
+    () => Promise.all([listSites(), listLocations().catch(() => []), listOrgUsers().catch(() => [])])
+      .then(([sites, locations, people]) => ({ sites, locations, people })),
+    [], { initial: { sites: [], locations: [], people: [] }, keepPrevious: true },
   )
-  const { sites, locations } = data
+  const { sites, locations, people } = data
   const [modal, setModal] = useState(null) // null | 'new' | site object
   const [shuttingDown, setShuttingDown] = useState(null) // site being shut down
   const locName = (id) => locations.find(l => l.id === id)?.name
@@ -179,6 +196,11 @@ export default function SitesTab() {
                 {s.region && <span>{s.region}</span>}
                 <span>{s.asset_count ?? 0} asset{s.asset_count === 1 ? '' : 's'}</span>
               </div>
+              <div style={{fontSize:11,color:s.operators?.length ? 'var(--n600)' : 'var(--n400)'}}>
+                {s.operators?.length
+                  ? <>Operator{s.operators.length === 1 ? '' : 's'}: {s.operators.map((o) => o.full_name).join(', ')}</>
+                  : 'No station operator set'}
+              </div>
               {shut && (
                 <div style={{fontSize:11,color:'var(--n600)',lineHeight:1.5,borderTop:'var(--bdr)',paddingTop:6}}>
                   Shut down {s.shutdown_at ? fmtDateLong(s.shutdown_at) : ''}
@@ -201,6 +223,7 @@ export default function SitesTab() {
         <SiteModal
           site={modal === 'new' ? null : modal}
           locations={locations}
+          people={people}
           onClose={() => setModal(null)}
           onSave={() => { setModal(null); load() }}
         />

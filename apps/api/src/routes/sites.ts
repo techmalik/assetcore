@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import { withOrgContext } from '../db.js'
 import { claimsFromReq } from '../claims.js'
@@ -9,7 +10,7 @@ import { giveCreatorAccess } from '../auth/membership.js'
 
 export const sitesRouter = Router()
 
-const ALLOWED = ['name', 'code', 'region', 'lat', 'lng', 'location_id']
+const ALLOWED = ['name', 'code', 'region', 'lat', 'lng', 'location_id', 'operator_ids']
 
 const siteInput = z.object({
   name: z.string().min(1),
@@ -18,7 +19,20 @@ const siteInput = z.object({
   lat: z.number().nullable().optional(),
   lng: z.number().nullable().optional(),
   location_id: z.string().uuid().nullable().optional(),
+  // The station operators (0042): told about inspections and maintenance here.
+  operator_ids: z.array(z.string().uuid()).max(50).optional(),
 })
+
+/** True when every id is an active member of the caller's organisation. */
+async function allActiveMembers(c: PoolClient, ids: string[] | undefined): Promise<boolean> {
+  if (!ids?.length) return true
+  const { rows } = await c.query(
+    `select count(distinct user_id)::int as n from public.memberships
+      where org_id = current_org_id() and status = 'active' and user_id = any($1::uuid[])`,
+    [ids]
+  )
+  return rows[0].n === new Set(ids).size
+}
 
 sitesRouter.get('/sites', async (req, res) => {
   // asset_count is what the shutdown dialog warns about ("N assets will be
@@ -27,6 +41,8 @@ sitesRouter.get('/sites', async (req, res) => {
   const rows = await withOrgContext(claimsFromReq(req), (c) =>
     c.query(
       `select s.*,
+         coalesce((select jsonb_agg(jsonb_build_object('id', u.id, 'full_name', u.full_name) order by u.full_name)
+                     from public.users u where u.id = any(s.operator_ids)), '[]'::jsonb) as operators,
          (select count(*)::int from public.assets a where a.site_id = s.id and a.deleted_at is null) as asset_count
        from public.sites s
        where s.deleted_at is null
@@ -131,7 +147,7 @@ sitesRouter.post('/sites/:id/reopen', requireCap('org:manage'), async (req, res)
 sitesRouter.post('/sites', requireCap('org:manage'), async (req, res) => {
   const parsed = siteInput.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
-  const { name, code, region, lat, lng, location_id } = parsed.data
+  const { name, code, region, lat, lng, location_id, operator_ids } = parsed.data
 
   const row = await withOrgContext(claimsFromReq(req), async (c) => {
     // Every site belongs to a location. When none is chosen but a region/zone
@@ -157,9 +173,10 @@ sitesRouter.post('/sites', requireCap('org:manage'), async (req, res) => {
     )
     if (dup.rowCount) return null
     const { rows } = await c.query(
-      `insert into public.sites (org_id, name, code, region, lat, lng, location_id)
-       values (current_org_id(), $1, $2, $3, $4, $5, $6) returning *`,
-      [name, code ?? null, region ?? null, lat ?? null, lng ?? null, locId]
+      `insert into public.sites (org_id, name, code, region, lat, lng, location_id, operator_ids)
+       values (current_org_id(), $1, $2, $3, $4, $5, $6, $7::uuid[]) returning *`,
+      [name, code ?? null, region ?? null, lat ?? null, lng ?? null, locId,
+        (await allActiveMembers(c, operator_ids)) ? operator_ids ?? [] : []]
     )
     const site = rows[0]
     await auditFromReq(c, req, { action: 'site.create', entityType: 'site', entityId: site.id, after: site })
@@ -180,6 +197,7 @@ sitesRouter.patch('/sites/:id', requireCap('org:manage'), async (req, res) => {
   if (!setSql) return res.status(400).json({ error: 'empty_patch' })
 
   const row = await withOrgContext(claimsFromReq(req), async (c) => {
+    if (!(await allActiveMembers(c, parsed.data.operator_ids))) return { error: 'invalid_operator' as const }
     const { rows } = await c.query(
       `update public.sites set ${setSql} where id = $1 returning *`,
       [req.params.id, ...values]
@@ -189,6 +207,7 @@ sitesRouter.patch('/sites/:id', requireCap('org:manage'), async (req, res) => {
     return site
   })
   if (!row) return res.status(404).json({ error: 'not_found' })
+  if ('error' in row) return res.status(422).json({ error: row.error })
   res.json(row)
 })
 

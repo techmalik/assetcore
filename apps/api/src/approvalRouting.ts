@@ -86,6 +86,64 @@ export async function notifyApprovalRole(
   })
 }
 
+// Who answers for the record a request is about, by record type: the people
+// doing or overseeing that work, who are not otherwise told when it is sent
+// for approval, approved or turned down.
+const RECORD_PEOPLE: Record<string, string> = {
+  work_order: 'select unnest(array[assignee_id, created_by, assigned_by]) as id from public.work_orders where id = $1',
+  pm_task: 'select unnest(array[assignee_id, assigned_by]) as id from public.pm_tasks where id = $1',
+  inspection: 'select unnest(array[inspector_id, assigned_by]) as id from public.inspections where id = $1',
+  defect: 'select unnest(array[reported_by, assigned_to]) as id from public.defects where id = $1',
+  maintenance_event: 'select performed_by as id from public.maintenance_events where id = $1',
+}
+
+type InvolvedIn = { id: string; entity_type: string; entity_id: string; requester_id: string | null; assignee_id?: string | null }
+
+/**
+ * Everyone involved in a request (NGML review, note 4): the person who raised
+ * it, everyone who has acted on it or had it sent to them, whoever holds it
+ * now, and the people responsible for the record it is about.
+ */
+export async function approvalInvolved(c: PoolClient, ap: InvolvedIn): Promise<string[]> {
+  const ids = new Set<string>()
+  const add = (id: unknown) => { if (typeof id === 'string' && id) ids.add(id) }
+  add(ap.requester_id); add(ap.assignee_id)
+  const { rows: events } = await c.query(
+    'select actor_id, to_user_id from public.approval_events where approval_id = $1', [ap.id]
+  )
+  for (const e of events) { add(e.actor_id); add(e.to_user_id) }
+  const sql = RECORD_PEOPLE[ap.entity_type]
+  if (sql) for (const r of (await c.query(sql, [ap.entity_id])).rows) add(r.id)
+  return [...ids]
+}
+
+/**
+ * Tells everyone involved in a request what just happened to it, as an
+ * `approval_update`. `except` are the people this step already wrote to with
+ * a notice of their own (the requester on a decision, the next reviewer on a
+ * hand-off), so nobody hears the same thing twice. The person acting is left
+ * out by notify_users.
+ */
+export async function notifyApprovalInvolved(
+  c: PoolClient, ctx: NoticeCtx, ap: InvolvedIn, n: { title: string; body: string },
+  except: Array<string | null | undefined> = []
+): Promise<void> {
+  const skip = new Set(except.filter(Boolean))
+  const userIds = (await approvalInvolved(c, ap)).filter((id) => !skip.has(id))
+  if (!userIds.length) return
+  await notifyUsers(c, {
+    orgId: ctx.orgId, actorId: ctx.actorId, userIds,
+    kind: 'approval_update', title: n.title, body: n.body, entityType: 'approval', entityId: ap.id,
+  })
+}
+
+/** The name to use for someone in a notice, or a fallback. */
+export async function nameOf(c: PoolClient, userId: string | null | undefined, fallback = 'a colleague'): Promise<string> {
+  if (!userId) return fallback
+  const { rows } = await c.query('select full_name from public.users where id = $1', [userId])
+  return rows[0]?.full_name || fallback
+}
+
 /**
  * Can this person be handed a request?
  *
@@ -164,6 +222,10 @@ export async function insertDirectApproval(
     body: d.notes ? String(d.notes).slice(0, 160) : 'Accept it, forward it, return it or discard it.',
     entityId: approval.id,
   })
+  await notifyApprovalInvolved(c, { orgId: approval.org_id, actorId: actor.userId },
+    { id: approval.id, entity_type: d.entity_type, entity_id: d.entity_id, requester_id: actor.userId, assignee_id: d.assignee_id },
+    { title: `Sent for approval: ${d.title || d.kind}`, body: `Waiting on ${actor.assigneeName || 'the reviewer'}.` },
+    [d.assignee_id])
   await writeAuditLog(c, {
     orgId: approval.org_id, actorId: actor.userId, ip: actor.ip ?? null, action: 'approval.submit',
     entityType: 'approval', entityId: approval.id,

@@ -80,7 +80,7 @@ orgMembersRouter.get('/org/members', async (req, res) => {
   const owner = isOwner(req)
   const rows = await withOrgContext(claimsFromReq(req), (c) =>
     c.query(
-      `select m.id, m.user_id, m.role_key, m.status, m.created_at, m.site_scope, m.location_scope, m.extra_caps, m.removed_caps,
+      `select m.id, m.user_id, m.role_key, m.status, m.created_at, m.site_scope, m.location_scope, m.extra_caps, m.removed_caps, m.discipline_ids,
               u.full_name, u.email, u.phone, u.must_change_password,
               m.manager_id, mu.full_name as manager_name
        from public.memberships m
@@ -241,9 +241,12 @@ orgMembersRouter.patch('/org/members/:id/role', async (req, res) => {
 // The member edit modal also sets a line manager (0028), so this patch carries
 // it. A manager only preselects a name when someone sends work for approval.
 // It grants nothing, so it rides on the same user:manage gate as scope.
-const ACCESS_ALLOWED = ['site_scope', 'location_scope', 'extra_caps', 'removed_caps', 'manager_id']
+const ACCESS_ALLOWED = ['site_scope', 'location_scope', 'extra_caps', 'removed_caps', 'manager_id', 'discipline_ids']
 const accessSchema = scopeSchema.extend({
   manager_id: z.string().uuid().nullable().optional(),
+  // The categories (units) a person belongs to, 0042. They decide who is told
+  // about inspections and maintenance on that unit's equipment, nothing else.
+  discipline_ids: z.array(z.string().uuid()).max(50).optional(),
 })
 
 orgMembersRouter.patch('/org/members/:id/access', async (req, res) => {
@@ -267,6 +270,14 @@ orgMembersRouter.patch('/org/members/:id/access', async (req, res) => {
     if (!before) return fail(404, 'not_found')
     if (before.role_key === 'owner' && !isOwner(req)) return fail(403, 'owner_only')
     if (before.role_key === 'owner' && (parsed.data.removed_caps?.length ?? 0) > 0) return fail(400, 'cannot_restrict_owner')
+    const units = parsed.data.discipline_ids
+    if (units?.length) {
+      const { rows: known } = await c.query(
+        'select count(*)::int as n from public.asset_disciplines where org_id = $1 and id = any($2::uuid[])',
+        [orgId, units]
+      )
+      if (known[0].n !== new Set(units).size) return fail(422, 'invalid_category')
+    }
     const managerId = parsed.data.manager_id
     if (managerId) {
       // Managed by someone who is actually here: an active member of this org,

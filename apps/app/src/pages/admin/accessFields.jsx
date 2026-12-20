@@ -45,7 +45,7 @@ const REMOVABLE_LABELS = {
 
 // A toggle chip with an explicit check when selected — reads more clearly than
 // a bare colour swap, especially for people filling the form quickly.
-function Chip({ on, disabled, onClick, children, title }) {
+export function Chip({ on, disabled, onClick, children, title }) {
   return (
     <button type="button" disabled={disabled} onClick={onClick} title={title}
       style={{

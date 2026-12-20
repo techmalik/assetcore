@@ -9,7 +9,8 @@ import { can as roleCan, ROLE_CAPABILITIES, ROLE_KEYS, ROLE_LABELS, ROLE_DESCRIP
 import { useToast } from '../../lib/ToastContext'
 import { errorText } from '../../lib/errors'
 import { useConfirm } from '../../lib/ConfirmContext'
-import { ScopeCapsFields, TakeAwayFields } from './accessFields.jsx'
+import { ScopeCapsFields, TakeAwayFields, Chip } from './accessFields.jsx'
+import { listDisciplines } from '../../lib/db/categories.js'
 import { useResource } from '../../lib/useResource'
 import Modal from '../../components/Modal.jsx'
 import { Field, FormError, useForm } from '../../components/form.jsx'
@@ -192,7 +193,7 @@ function InviteModal({ locations, sites, onClose, onInvited }) {
   )
 }
 
-function AccessModal({ member, members = [], locations, sites, onClose, onSaved }) {
+function AccessModal({ member, members = [], locations, sites, disciplines = [], onClose, onSaved }) {
   const toast = useToast()
   const [scope, setScope] = useState({
     location_scope: member.location_scope || [],
@@ -202,6 +203,10 @@ function AccessModal({ member, members = [], locations, sites, onClose, onSaved 
   // Line manager (0028). Grants nothing: it is who this member's work and
   // reports are preselected to go to when they send them for approval.
   const [managerId, setManagerId] = useState(member.manager_id || '')
+  // The categories (units) this person belongs to. It grants nothing: it is
+  // who gets told about inspections and maintenance on that unit's equipment.
+  const [units, setUnits] = useState(member.discipline_ids || [])
+  const toggleUnit = (id) => setUnits((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
   const [removed, setRemoved] = useState(member.removed_caps || [])
   const { isOwner } = useRoles()
   const [saving, setSaving] = useState(false)
@@ -215,6 +220,7 @@ function AccessModal({ member, members = [], locations, sites, onClose, onSaved 
         site_scope: scope.site_scope.length ? scope.site_scope : null,
         extra_caps: scope.extra_caps,
         manager_id: managerId || null,
+        discipline_ids: units,
         // Sent by a System Admin only; the server refuses it from anyone else.
         ...(isOwner && member.role_key !== 'owner' ? { removed_caps: removed.filter((c) => roleCan(member.role_key, c)) } : {}),
       })
@@ -251,6 +257,14 @@ function AccessModal({ member, members = [], locations, sites, onClose, onSaved 
           ))}
         </select>
       </Field>
+      {disciplines.length > 0 && (
+        <Field label="Categories (units)" style={{marginBottom:14}}
+          hint="Told about inspections and maintenance on equipment in these categories, at the sites they can see. It grants no access on its own.">
+          <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
+            {disciplines.map((d) => <Chip key={d.id} on={units.includes(d.id)} onClick={() => toggleUnit(d.id)}>{d.name}</Chip>)}
+          </div>
+        </Field>
+      )}
       <ScopeCapsFields locations={locations} sites={sites} value={scope} onChange={setScope} />
       {isOwner && <div style={{marginTop:18}}><TakeAwayFields roleKey={member.role_key} value={removed} onChange={setRemoved} /></div>}
       <FormError style={{marginTop:10}}>{err}</FormError>
@@ -273,11 +287,11 @@ export default function UsersTab() {
   // Locations and sites only feed the scope pickers, so the member list
   // still shows without them.
   const { data, loading, error, reload: load } = useResource(
-    () => Promise.all([listOrgMembers(), listLocations().catch(() => []), listSites().catch(() => [])])
-      .then(([members, locations, sites]) => ({ members, locations, sites })),
-    [], { initial: { members: [], locations: [], sites: [] }, keepPrevious: true },
+    () => Promise.all([listOrgMembers(), listLocations().catch(() => []), listSites().catch(() => []), listDisciplines().catch(() => [])])
+      .then(([members, locations, sites, disciplines]) => ({ members, locations, sites, disciplines })),
+    [], { initial: { members: [], locations: [], sites: [], disciplines: [] }, keepPrevious: true },
   )
-  const { members, locations, sites } = data
+  const { members, locations, sites, disciplines } = data
 
   async function changeRole(m, role_key) {
     try { await updateOrgMemberRole(m.id, role_key); load(); toast.success('Role updated.') }
@@ -420,7 +434,7 @@ export default function UsersTab() {
         )}
       </div>
       {inviteOpen && <InviteModal locations={locations} sites={sites} onClose={() => setInviteOpen(false)} onInvited={load} />}
-      {accessMember && <AccessModal member={accessMember} members={members} locations={locations} sites={sites} onClose={() => setAccessMember(null)} onSaved={() => { setAccessMember(null); load() }} />}
+      {accessMember && <AccessModal member={accessMember} members={members} locations={locations} sites={sites} disciplines={disciplines} onClose={() => setAccessMember(null)} onSaved={() => { setAccessMember(null); load() }} />}
       {resetLink && (
         <LinkModal
           title={resetLink.title || 'Password reset link'}

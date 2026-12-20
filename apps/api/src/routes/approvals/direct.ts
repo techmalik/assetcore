@@ -5,7 +5,8 @@ import { claimsFromReq, effectiveRole } from '../../claims.js'
 import { requireCap } from '../../middleware/rbac.js'
 import { auditFromReq } from '../../audit.js'
 import {
-  loadApproval, notifyApprovalUser, eligibleAssignee, applyDirectOutcome, lockForAssignee, recordApprovalEvent, type DirectRow,
+  loadApproval, notifyApprovalUser, eligibleAssignee, applyDirectOutcome, lockForAssignee, recordApprovalEvent,
+  notifyApprovalInvolved, nameOf, type DirectRow,
 } from '../../approvalRouting.js'
 import { send, type Result } from '../../http/result.js'
 import { noticeCtx } from './shared.js'
@@ -79,6 +80,10 @@ directRouter.post('/approvals/:id/forward', requireCap('approval:decide'), async
       body: `Now with ${target.full_name || 'another reviewer'}.`,
       entityId: ap.id,
     })
+    // Earlier reviewers in a chain of forwards, and the people on the record.
+    await notifyApprovalInvolved(c, noticeCtx(req), ap,
+      { title: `Forwarded: ${ap.title || ap.kind}`, body: `${await nameOf(c, req.claims!.sub)} passed it to ${target.full_name || 'another reviewer'}.` },
+      [ap.requester_id, toUserId])
     await auditFromReq(c, req, {
       action: 'approval.forward',
       entityType: 'approval', entityId: ap.id,
@@ -114,6 +119,9 @@ directRouter.post('/approvals/:id/return', requireCap('approval:decide'), async 
       body: notes,
       entityId: ap.id,
     })
+    await notifyApprovalInvolved(c, noticeCtx(req), ap,
+      { title: `Returned for changes: ${ap.title || ap.kind}`, body: `Returned by ${await nameOf(c, req.claims!.sub)}. ${notes}` },
+      [ap.requester_id])
     await applyDirectOutcome(c, ap, 'returned', req.claims!.sub, notes, req.ip ?? null)
     await auditFromReq(c, req, {
       action: 'approval.return',
@@ -155,6 +163,9 @@ directRouter.post('/approvals/:id/discard', requireCap('approval:decide'), async
       body: notes,
       entityId: ap.id,
     })
+    await notifyApprovalInvolved(c, noticeCtx(req), ap,
+      { title: `Discarded: ${ap.title || ap.kind}`, body: `Discarded by ${await nameOf(c, req.claims!.sub)}. ${notes}` },
+      [ap.requester_id])
     await applyDirectOutcome(c, ap, 'discarded', req.claims!.sub, notes, req.ip ?? null)
     await auditFromReq(c, req, {
       action: 'approval.discard',
@@ -210,6 +221,10 @@ directRouter.post('/approvals/:id/resubmit', requireCap('approval:create'), asyn
       body: notes || 'Resubmitted after changes. Accept it, forward it, return it or discard it.',
       entityId: ap.id,
     })
+    // Including whoever returned it, when it now goes to someone else.
+    await notifyApprovalInvolved(c, noticeCtx(req), { ...ap, assignee_id: assigneeId },
+      { title: `Sent for approval again: ${ap.title || ap.kind}`, body: `Resubmitted to ${target.full_name || 'a reviewer'}.` },
+      [assigneeId])
     await auditFromReq(c, req, {
       action: 'approval.resubmit',
       entityType: 'approval', entityId: ap.id,
