@@ -169,7 +169,10 @@ export default function WorkOrders() {
                   <tbody>
                     {visibleWos.map(w => (
                       <tr key={w.id} className="row-hover" style={{ borderBottom: 'var(--bdr)', cursor: 'pointer', background: selectedId === w.id ? 'var(--b50)' : 'transparent' }} onClick={() => setSelectedId(w.id)}>
-                        <td style={{ padding: '10px 14px', fontFamily: 'var(--ff-m)', fontSize: 11, color: 'var(--b700)', whiteSpace: 'nowrap' }}>{w.ref}</td>
+                        <td style={{ padding: '10px 14px', fontFamily: 'var(--ff-m)', fontSize: 11, color: 'var(--b700)', whiteSpace: 'nowrap' }}>
+                          {w.ref}
+                          {w.batch_count > 1 && <span title={`Raised together with ${w.batch_count - 1} other${w.batch_count === 2 ? '' : 's'}, one per asset`} style={{ marginLeft: 6, padding: '1px 5px', border: '1px solid var(--n300)', borderRadius: 3, background: 'var(--n50)', fontFamily: 'var(--ff-u)', fontSize: 10, color: 'var(--n600)' }}>set of {w.batch_count}</span>}
+                        </td>
                         <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 500, color: 'var(--n900)', maxWidth: 260 }}>
                           <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.title}</div>
                         </td>
@@ -216,7 +219,7 @@ export default function WorkOrders() {
           </div>
 
           {selectedId && (
-            <WODetail woId={selectedId} onClose={() => setSelectedId(null)} onUpdate={load} canTransition={canTransition} canEdit={canEdit} canAssign={canAssign} users={users} />
+            <WODetail woId={selectedId} onOpen={setSelectedId} onClose={() => setSelectedId(null)} onUpdate={load} canTransition={canTransition} canEdit={canEdit} canAssign={canAssign} users={users} />
           )}
         </div>
       

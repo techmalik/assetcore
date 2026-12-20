@@ -5,6 +5,14 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **One work order for several assets.** The work order form takes more than
+  one asset, and the assets list has **Raise work order** for the ticked rows.
+  It makes one work order per asset, raised together as a set, so each asset
+  keeps its own job, history, parts and completion report. Any job in the set
+  lists the others, and **Start work** and **Close** can be applied to all of
+  them at once; a job that has already moved on is left as it is. Up to 50
+  assets a set. A set is not sent for approval when it is raised.
+
 - **One email, however many assets.** Notices of the same kind waiting for the
   same person now go out as one email that lists them ("12 maintenance tasks
   are due soon"), instead of one email each. Nothing changes in the app: every

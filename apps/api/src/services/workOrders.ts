@@ -16,6 +16,9 @@ export const WO_SELECT = `
     (select count(*)::int from public.work_order_tasks t where t.work_order_id = w.id) as task_count,
     (select count(*)::int from public.work_order_tasks t where t.work_order_id = w.id and t.done) as task_done_count,
     (select count(*)::int from public.work_order_parts p where p.work_order_id = w.id) as part_count,
+    -- How many jobs were raised together with this one, itself included (0043).
+    case when w.batch_id is null then 0 else
+      (select count(*)::int from public.work_orders b where b.batch_id = w.batch_id and b.deleted_at is null) end as batch_count,
     case when s.id is null then null else jsonb_build_object('id', s.id, 'name', s.name) end as site,
     case when a.id is null then null else jsonb_build_object('id', a.id, 'ain', a.ain, 'name', a.name) end as asset,
     case when au.id is null then null else jsonb_build_object('id', au.id, 'full_name', au.full_name, 'email', au.email) end as assignee,

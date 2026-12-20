@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
 import { withOrgContext } from '../../db.js'
@@ -129,7 +130,19 @@ coreRouter.get('/work-orders/:id', requireCap('wo:read'), async (req, res) => {
         [req.params.id]
       ),
     ])
-    return { ...wo, activity, tasks, parts, defects }
+    // The other jobs raised with this one, each for its own asset (0043).
+    const batch = wo.batch_id
+      ? (await c.query(
+          `select b.id, b.ref, b.status,
+             case when a.id is null then null else jsonb_build_object('id', a.id, 'ain', a.ain, 'name', a.name) end as asset
+           from public.work_orders b
+           left join public.assets a on a.id = b.asset_id
+           where b.batch_id = $1 and b.deleted_at is null
+           order by b.ref`,
+          [wo.batch_id]
+        )).rows
+      : []
+    return { ...wo, activity, tasks, parts, defects, batch }
   })
   if (!row) return res.status(404).json({ error: 'not_found' })
   res.json(row)
@@ -265,6 +278,128 @@ coreRouter.post('/work-orders', requireCap('wo:create'), async (req, res) => {
   res.status(201).json(row)
 })
 
+const transitionInput = z.object({
+  status: z.string().min(1),
+  comment: z.string().optional(),
+  // Only read when closing — the completion report the technician fills in.
+  report: z.record(z.unknown()).optional(),
+})
+
+// One job per asset, raised together (0043). The asset fixes the site, so
+// neither is taken from the body, and each job gets its own reference.
+const MAX_SET = 50
+const woSetInput = woInput.omit({ asset_id: true, site_id: true, ref: true }).extend({
+  asset_ids: z.array(z.string().uuid()).min(2).max(MAX_SET),
+})
+
+/**
+ * Raise the same job against several assets.
+ *
+ * All or nothing: an asset the caller cannot see, or one at a shut-down site,
+ * refuses the whole set, so nobody is left working out which half was raised.
+ * Not sent for approval here. A set would raise one request per job, and the
+ * reviewer would be asked the same question a dozen times.
+ */
+coreRouter.post('/work-orders/batch', requireCap('wo:create'), async (req, res) => {
+  const input = parseOr400(woSetInput, req.body, res)
+  if (!input) return
+  if (input.status && !['new', 'assigned'].includes(input.status)) {
+    return res.status(400).json({ error: 'invalid_initial_status' })
+  }
+  if (input.assignee_id && !hasCap(req, 'wo:assign')) {
+    return res.status(403).json({ error: 'forbidden', capability: 'wo:assign' })
+  }
+  const { asset_ids, ...rest } = input
+  const assetIds = [...new Set(asset_ids)]
+  if (assetIds.length < 2) return res.status(400).json({ error: 'invalid_request' })
+
+  const result = await withOrgContext(claimsFromReq(req), async (c) => {
+    const { rows: assets } = await c.query(
+      'select id, site_id, ain from public.assets where id = any($1::uuid[]) and deleted_at is null order by ain',
+      [assetIds]
+    )
+    if (assets.length !== assetIds.length) return { error: 'invalid_asset' as const }
+    for (const a of assets) {
+      if (await isSiteShutdown(c, a.site_id, a.id)) return { error: 'site_shutdown' as const, ain: a.ain as string }
+    }
+
+    const batchId = randomUUID()
+    const created: string[] = []
+    for (const a of assets) {
+      const { columns, placeholders, values } = buildInsert(
+        { ...rest, asset_id: a.id, site_id: a.site_id }, ALLOWED.filter((col) => col !== 'ref'), 2
+      )
+      const { rows } = await c.query(
+        `insert into public.work_orders (org_id, created_by, ref, batch_id, ${columns})
+         values (current_org_id(), current_user_id(), $1, $2, ${placeholders})
+         returning id`,
+        [await nextWoRef(c), batchId, ...values]
+      )
+      const woId = rows[0].id
+      if (input.assignee_id) {
+        await recordAssignment(c, req.claims!.org_id!, woId, req.claims!.sub, input.assignee_id)
+      }
+      created.push(woId)
+    }
+    // Read back once they all exist, so each says how many it was raised with.
+    const { rows: full } = await c.query(`${WO_SELECT} where w.id = any($1::uuid[]) order by w.ref`, [created])
+    for (const wo of full) {
+      await auditFromReq(c, req, { action: 'wo.create', entityType: 'work_order', entityId: wo.id, after: wo })
+    }
+    return { data: { batch_id: batchId, work_orders: full } }
+  })
+  if ('error' in result && result.error === 'site_shutdown') {
+    return res.status(422).json({ ...SITE_SHUTDOWN_ERROR, ain: result.ain })
+  }
+  send(res, result, { invalid_asset: 422 }, 201)
+})
+
+/**
+ * Move every job in a set that is where this one is.
+ *
+ * "Start all" and "close all" for a job raised against several assets. Only
+ * the jobs sharing this one's current status move, so a job somebody already
+ * closed, or one still waiting on parts, is left as it is. Each move is the
+ * same transition a single job makes, with its own log and audit entry, and
+ * one that cannot be made (a part out of stock) is reported, not forced.
+ */
+coreRouter.post('/work-orders/:id/transition-set', requireCap('wo:transition'), async (req, res) => {
+  const input = parseOr400(transitionInput, req.body, res)
+  if (!input) return
+  const { status: newStatus, comment, report } = input
+
+  const result = await withOrgContext(claimsFromReq(req), async (c) => {
+    const { rows: cur } = await c.query(
+      'select id, status, batch_id from public.work_orders where id = $1 and deleted_at is null', [req.params.id]
+    )
+    if (!cur[0]) return { error: 'not_found' as const }
+    if (!cur[0].batch_id) return { error: 'not_a_set' as const }
+    const { rows: set } = await c.query(
+      `select id, ref from public.work_orders
+        where batch_id = $1 and status = $2 and deleted_at is null order by ref`,
+      [cur[0].batch_id, cur[0].status]
+    )
+    const moved: Array<{ id: string; ref: string }> = []
+    const skipped: Array<{ id: string; ref: string; error: string }> = []
+    for (const wo of set) {
+      // A savepoint each, so a job that cannot move leaves nothing behind.
+      await c.query('savepoint wo_set')
+      const out = await transitionWorkOrder(c, wo.id, newStatus, { actorId: req.claims!.sub, ip: req.ip ?? null, comment, report })
+      if ('error' in out) {
+        await c.query('rollback to savepoint wo_set')
+        skipped.push({ id: wo.id, ref: wo.ref, error: out.error })
+      } else {
+        await c.query('release savepoint wo_set')
+        moved.push({ id: wo.id, ref: wo.ref })
+      }
+    }
+    // Nothing moved at all: answer as the single transition would.
+    if (!moved.length && skipped.length) return { error: 'invalid_transition' as const, skipped }
+    return { data: { moved, skipped } }
+  })
+  send(res, result, { not_found: 404, not_a_set: 409, invalid_transition: 409 })
+})
+
 coreRouter.patch('/work-orders/:id', requireCap('wo:update'), async (req, res) => {
   // A status change goes through /transition, which applies the transition
   // rules and everything closing means (parts, defect, actual_end). A PATCH
@@ -304,13 +439,6 @@ coreRouter.patch('/work-orders/:id', requireCap('wo:update'), async (req, res) =
     return { data: wo }
   })
   send(res, result, { not_found: 404, forbidden: 403 })
-})
-
-const transitionInput = z.object({
-  status: z.string().min(1),
-  comment: z.string().optional(),
-  // Only read when closing — the completion report the technician fills in.
-  report: z.record(z.unknown()).optional(),
 })
 
 coreRouter.post('/work-orders/:id/transition', requireCap('wo:transition'), async (req, res) => {

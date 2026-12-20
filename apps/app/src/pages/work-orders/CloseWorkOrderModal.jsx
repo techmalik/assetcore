@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import Modal from '../../components/Modal.jsx'
 import { Field, FormError, useForm } from '../../components/form.jsx'
-import { transitionWorkOrder } from '../../lib/db/workOrders'
+import { transitionWorkOrder, transitionWorkOrderSet } from '../../lib/db/workOrders'
 import { errorText } from '../../lib/errors'
 
 const num = (v) => (v === '' || v == null ? undefined : Number(v))
@@ -17,6 +17,10 @@ const num = (v) => (v === '' || v == null ? undefined : Number(v))
  *
  * `allTasksDone` is set when this opened by itself because the last checklist
  * step was ticked (NGML review, note 12).
+ *
+ * A job raised with others (`wo.batch`) can close the ones in the same status
+ * along with it, with the same report on each. `onClosed` is given how many
+ * closed and which could not.
  */
 export function CloseWorkOrderModal({ wo, allTasksDone = false, onClose, onClosed }) {
   const { form, set } = useForm({
@@ -28,6 +32,8 @@ export function CloseWorkOrderModal({ wo, allTasksDone = false, onClose, onClose
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const others = (wo.batch || []).filter((b) => b.id !== wo.id && b.status === wo.status)
+  const [all, setAll] = useState(false)
   const partCount = wo.parts?.length ?? wo.part_count ?? 0
 
   async function submit(e) {
@@ -42,8 +48,13 @@ export function CloseWorkOrderModal({ wo, allTasksDone = false, onClose, onClose
         downtime_hours: num(form.downtime_hours),
       }
       const hasReport = Object.values(report).some((v) => v !== undefined)
-      await transitionWorkOrder(wo.id, 'closed', '', hasReport ? report : undefined)
-      await onClosed()
+      if (all && others.length) {
+        const out = await transitionWorkOrderSet(wo.id, 'closed', '', hasReport ? report : undefined)
+        await onClosed(out)
+      } else {
+        await transitionWorkOrder(wo.id, 'closed', '', hasReport ? report : undefined)
+        await onClosed()
+      }
     } catch (ex) {
       setError(errorText(ex, 'Failed to close the work order.'))
     } finally { setSaving(false) }
@@ -53,7 +64,7 @@ export function CloseWorkOrderModal({ wo, allTasksDone = false, onClose, onClose
     <Modal title={`Close ${wo.ref}`} width={520} as="form" onSubmit={submit} onClose={onClose} nested
       footer={<>
         <button type="button" onClick={onClose} className="btn btn-secondary" style={{ height: 36, padding: '0 16px', fontSize: 13 }}>{allTasksDone ? 'Not yet' : 'Cancel'}</button>
-        <button type="submit" disabled={saving} className="btn btn-primary" style={{ height: 36, padding: '0 18px', fontSize: 13 }}>{saving ? 'Closing…' : 'Close work order'}</button>
+        <button type="submit" disabled={saving} className="btn btn-primary" style={{ height: 36, padding: '0 18px', fontSize: 13 }}>{saving ? 'Closing…' : all && others.length ? `Close ${others.length + 1} work orders` : 'Close work order'}</button>
       </>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <p style={{ fontSize: 12.5, color: 'var(--n600)', lineHeight: 1.55 }}>
@@ -62,6 +73,15 @@ export function CloseWorkOrderModal({ wo, allTasksDone = false, onClose, onClose
           {partCount > 0 ? ' The parts listed on it are taken out of stock.' : ''}
           {wo.asset ? ` ${wo.asset.ain} goes back to Operational if no other job on it is in progress.` : ''}
         </p>
+        {others.length > 0 && (
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5, color: 'var(--n700)', lineHeight: 1.5, cursor: 'pointer' }}>
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} style={{ marginTop: 3 }} />
+            <span>
+              Also close the {others.length === 1 ? 'other job' : `${others.length} other jobs`} raised with this one
+              ({others.slice(0, 5).map((b) => b.asset?.ain || b.ref).join(', ')}{others.length > 5 ? '…' : ''}), with the same report.
+            </span>
+          </label>
+        )}
         <Field label="What was done">
           <textarea className="input" rows={3} value={form.completion_notes} onChange={(e) => set('completion_notes', e.target.value)} style={{ height: 'auto', padding: '8px 10px', fontSize: 13, resize: 'vertical' }} />
         </Field>

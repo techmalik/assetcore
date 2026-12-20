@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createWorkOrder, updateWorkOrder, WO_PRIORITY_LABEL, WO_TYPE_LABEL } from '../../lib/db/workOrders'
+import { createWorkOrder, createWorkOrderSet, updateWorkOrder, WO_PRIORITY_LABEL, WO_TYPE_LABEL } from '../../lib/db/workOrders'
 import { useCan } from '../../lib/AuthContext.jsx'
 import { useToast } from '../../lib/ToastContext'
 import { useMoney } from '../../lib/money'
@@ -22,13 +22,18 @@ function toLocalInput(iso) {
  * - new, from the Work Orders page: pick the site and asset, and optionally
  *   send it for approval;
  * - new, raised from an asset (`asset`): the asset and its site are fixed;
+ * - new, raised for the assets ticked on the assets list (`assetSet`);
  * - edit (`wo`): title, description, type, priority, SLA, cost and assignee.
  *   Status moves through the board and the detail panel, never here.
+ *
+ * More than one asset makes one work order per asset, raised together as a
+ * set (NGML review, note 2): each asset keeps its own job and history, and
+ * the set can be started and closed in one go from any of its jobs.
  *
  * There used to be a modal for each, and they had drifted: only the page's
  * could set an SLA or a cost, or send the job for approval.
  */
-export function WorkOrderForm({ wo, asset, sites = [], assets = [], users = [], canAssign, onClose, onSaved }) {
+export function WorkOrderForm({ wo, asset, assetSet, sites = [], assets = [], users = [], canAssign, onClose, onSaved }) {
   const editing = Boolean(wo)
   const { symbol } = useMoney()
   const can = useCan()
@@ -54,8 +59,14 @@ export function WorkOrderForm({ wo, asset, sites = [], assets = [], users = [], 
   const [approvalNotes, setApprovalNotes] = useState('')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
-  const siteAssets = assets.filter((a) => !form.site_id || a.site_id === form.site_id)
-  const approverId = canSendForApproval ? (approverChoice ?? lineManagerId ?? '') : ''
+  // The assets picked on the Work Orders page form. One makes an ordinary
+  // job; two or more make a set.
+  const [pickedIds, setPickedIds] = useState([])
+  const chosen = assetSet || (asset ? [asset] : pickedIds.map((id) => assets.find((a) => a.id === id)).filter(Boolean))
+  const isSet = chosen.length > 1
+  const siteAssets = assets.filter((a) => (!form.site_id || a.site_id === form.site_id) && !pickedIds.includes(a.id))
+  // A set is not sent for approval: it would raise one request per job.
+  const approverId = canSendForApproval && !isSet ? (approverChoice ?? lineManagerId ?? '') : ''
 
   async function submit(e) {
     e.preventDefault(); setErr('')
@@ -74,9 +85,19 @@ export function WorkOrderForm({ wo, asset, sites = [], assets = [], users = [], 
         toast.success('Work order updated.')
       } else {
         const assigneeId = canAssign ? (form.assignee_id || null) : null
+        if (isSet) {
+          const { work_orders: made } = await createWorkOrderSet({
+            ...common, asset_ids: chosen.map((a) => a.id), assignee_id: assigneeId,
+            status: assigneeId ? 'assigned' : 'new',
+          })
+          toast.done(`${made.length} work orders created`, `One for each asset, ${made[0].ref} to ${made[made.length - 1].ref}. Open any of them to start or close them all together.`)
+          onSaved()
+          return
+        }
+        const only = chosen[0]
         const created = await createWorkOrder({
           ...common,
-          site_id: form.site_id || null, asset_id: form.asset_id || null,
+          site_id: only?.site_id || form.site_id || null, asset_id: only?.id || null,
           assignee_id: assigneeId,
           // A job sent for approval is a draft until it is accepted; the API
           // enforces this regardless of what status is sent. Assigning at
@@ -92,13 +113,16 @@ export function WorkOrderForm({ wo, asset, sites = [], assets = [], users = [], 
     } catch (ex) {
       setErr(errorText(ex, editing ? 'Save failed.' : 'Create failed.', {
         invalid_assignee: 'That person cannot receive approvals. Choose someone who can decide requests.',
+        invalid_asset: 'One of those assets is no longer available. Remove it and try again.',
+        ...(isSet ? { site_shutdown: 'One of those assets is at a site that is shut down. Remove it and try again.', invalid_request: 'A set can hold up to 50 assets. Remove some and raise the rest separately.' } : {}),
       }))
       setSaving(false)
     }
   }
 
-  const title = editing ? `Edit ${wo.ref}` : asset ? 'Raise Work Order' : 'New Work Order'
-  const submitLabel = saving ? (editing ? 'Saving…' : 'Creating…') : editing ? 'Save changes' : asset ? 'Raise work order' : 'Create work order'
+  const title = editing ? `Edit ${wo.ref}` : asset || assetSet ? 'Raise Work Order' : 'New Work Order'
+  const submitLabel = saving ? (editing ? 'Saving…' : 'Creating…') : editing ? 'Save changes'
+    : isSet ? `Create ${chosen.length} work orders` : asset ? 'Raise work order' : 'Create work order'
 
   return (
     <Modal
@@ -107,7 +131,7 @@ export function WorkOrderForm({ wo, asset, sites = [], assets = [], users = [], 
       as="form"
       onSubmit={submit}
       onClose={onClose}
-      nested={editing || Boolean(asset)}
+      nested={editing || Boolean(asset) || Boolean(assetSet)}
       bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 12 }}
       footer={(
         <>
@@ -117,6 +141,11 @@ export function WorkOrderForm({ wo, asset, sites = [], assets = [], users = [], 
       )}
     >
       {asset && <p style={{ fontSize: 12, color: 'var(--n500)', marginTop: -4 }}>{asset.ain} · {asset.name}</p>}
+      {assetSet && (
+        <p style={{ fontSize: 12, color: 'var(--n500)', marginTop: -4, lineHeight: 1.5 }}>
+          {assetSet.length} assets: {assetSet.slice(0, 6).map((a) => a.ain).join(', ')}{assetSet.length > 6 ? ` and ${assetSet.length - 6} more` : ''}
+        </p>
+      )}
       <Field label="Title" required>
         <input className="input" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="Brief description of the work" />
       </Field>
@@ -135,22 +164,42 @@ export function WorkOrderForm({ wo, asset, sites = [], assets = [], users = [], 
           </select>
         </Field>
       </div>
-      {!editing && !asset && (
+      {!editing && !asset && !assetSet && (
+        <>
         <div className="form-grid" style={{ gap: 12 }}>
           <Field label="Site">
-            <select className="input" value={form.site_id} onChange={(e) => { set('site_id', e.target.value); set('asset_id', '') }}>
+            <select className="input" value={form.site_id} onChange={(e) => set('site_id', e.target.value)}>
               <option value="">Any site</option>
               {/* Shut-down sites stay listed but can't be picked — the API refuses work there. */}
               {sites.map((s) => <option key={s.id} value={s.id} disabled={s.status === 'shutdown'}>{s.name}{s.status === 'shutdown' ? ' (shut down)' : ''}</option>)}
             </select>
           </Field>
-          <Field label="Asset">
-            <select className="input" value={form.asset_id} onChange={(e) => set('asset_id', e.target.value)}>
-              <option value="">No specific asset</option>
+          <Field label="Assets" hint={pickedIds.length ? undefined : 'Pick one, or several for the same job on each.'}>
+            <select className="input" value="" aria-label="Add an asset"
+              onChange={(e) => { if (e.target.value) setPickedIds((cur) => [...cur, e.target.value]) }}>
+              <option value="">{pickedIds.length ? 'Add another asset…' : 'No specific asset'}</option>
               {siteAssets.map((a) => <option key={a.id} value={a.id}>{a.ain} — {a.name}</option>)}
             </select>
           </Field>
         </div>
+        {chosen.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {chosen.map((a) => (
+              <span key={a.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 4px 3px 10px', border: '1px solid var(--b200)', borderRadius: 999, background: 'var(--b50)', fontSize: 12, color: 'var(--b700)' }}>
+                <span style={{ fontFamily: 'var(--ff-m)', fontSize: 11 }}>{a.ain}</span>
+                <button type="button" aria-label={`Remove ${a.ain}`} onClick={() => setPickedIds((cur) => cur.filter((id) => id !== a.id))}
+                  style={{ width: 20, height: 20, border: 'none', borderRadius: '50%', background: 'transparent', color: 'var(--b700)', cursor: 'pointer', fontSize: 14, lineHeight: 1 }}>×</button>
+              </span>
+            ))}
+          </div>
+        )}
+        </>
+      )}
+      {isSet && (
+        <p style={{ fontSize: 12, color: 'var(--n600)', lineHeight: 1.5, padding: '8px 10px', background: 'var(--n50)', border: 'var(--bdr)', borderRadius: 6 }}>
+          This makes {chosen.length} work orders, one for each asset, so each asset keeps its own history.
+          They are raised together and can be started and closed together.
+        </p>
       )}
       <div className="form-grid" style={{ gap: 12 }}>
         <Field label="SLA due date">
@@ -160,7 +209,7 @@ export function WorkOrderForm({ wo, asset, sites = [], assets = [], users = [], 
           <input className="input" type="number" min="0" step="1" value={form.cost} onChange={(e) => set('cost', e.target.value)} placeholder="e.g. 45000" />
         </Field>
       </div>
-      {canSendForApproval && (
+      {canSendForApproval && !isSet && (
         <div style={{ padding: '10px 12px', border: 'var(--bdr)', borderRadius: 6, background: 'var(--n50)' }}>
           <Field label="Send for approval to">
             {approversLoaded && approvers.length === 0 ? (

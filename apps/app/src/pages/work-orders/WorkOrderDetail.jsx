@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import StatusBadge from '../../components/StatusBadge.jsx'
-import { getWorkOrder, transitionWorkOrder, addWorkOrderComment, uploadWorkOrderAttachment, WO_TRANSITIONS, WO_STATUS_LABEL, woStatusStyle } from '../../lib/db/workOrders'
+import { getWorkOrder, transitionWorkOrder, transitionWorkOrderSet, addWorkOrderComment, uploadWorkOrderAttachment, WO_TRANSITIONS, WO_STATUS_LABEL, woStatusStyle } from '../../lib/db/workOrders'
 import { useCan } from '../../lib/AuthContext.jsx'
 import { downloadFile } from '../../lib/db/files'
 import { useToast } from '../../lib/ToastContext'
@@ -12,7 +12,18 @@ import { WorkOrderForm } from './WorkOrderForm.jsx'
 import { Checklist, SpendApproval, PartsSection } from './detailSections.jsx'
 import { CloseWorkOrderModal } from './CloseWorkOrderModal.jsx'
 
-export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canAssign, users }) {
+// The other jobs raised with this one that are where it is: the ones a move
+// "for all" would take along.
+const sameStatusOthers = (wo) => (wo.batch || []).filter((b) => b.id !== wo.id && b.status === wo.status)
+
+function setResultText(out, label) {
+  const moved = out?.moved?.length ?? 0
+  const skipped = out?.skipped || []
+  const base = `${moved} work order${moved === 1 ? '' : 's'} moved to ${label}.`
+  return skipped.length ? `${base} ${skipped.map((s) => s.ref).join(', ')} could not be moved; open ${skipped.length === 1 ? 'it' : 'them'} to see why.` : base
+}
+
+export function WODetail({ woId, onClose, onUpdate, onOpen, canTransition, canEdit, canAssign, users }) {
   const { money } = useMoney()
   const can = useCan()
   const toast = useToast()
@@ -26,10 +37,13 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
   // null, or { allTasksDone } while the close dialog is open.
   const [closing, setClosing] = useState(null)
   const fileRef = useRef(null)
+  // For a job raised with others: apply a status move to the whole set.
+  const [applyToSet, setApplyToSet] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
+    setApplyToSet(false)
     getWorkOrder(woId).then(d => { if (!cancelled) { setWo(d); setLoading(false) } }).catch(() => setLoading(false))
     return () => { cancelled = true }
   }, [woId])
@@ -62,11 +76,13 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
     if (newStatus === 'closed' && wo.status !== 'draft') { setClosing({ allTasksDone: false }); return }
     setTransitioning(true)
     try {
-      await transitionWorkOrder(wo.id, newStatus)
+      const together = applyToSet && sameStatusOthers(wo).length > 0
+      const out = together ? await transitionWorkOrderSet(wo.id, newStatus) : await transitionWorkOrder(wo.id, newStatus)
       const fresh = await getWorkOrder(wo.id)
       setWo(fresh)
       onUpdate()
-      toast.success(`Work order moved to ${WO_STATUS_LABEL[newStatus] || newStatus}.`)
+      if (together) toast.success(setResultText(out, WO_STATUS_LABEL[newStatus] || newStatus))
+      else toast.success(`Work order moved to ${WO_STATUS_LABEL[newStatus] || newStatus}.`)
     } catch (e) {
       toast.error(errorText(e, 'Failed to update work order status.'))
     }
@@ -175,10 +191,37 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
           </div>
         )}
 
+        {wo.batch?.length > 1 && (
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--n500)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 6, fontFamily: 'var(--ff-m)' }}>
+              Raised together · {wo.batch.length} assets
+            </div>
+            <div style={{ border: 'var(--bdr)', borderRadius: 6, overflow: 'hidden', maxHeight: 190, overflowY: 'auto' }}>
+              {wo.batch.map((b) => {
+                const here = b.id === wo.id
+                return (
+                  <button key={b.id} type="button" disabled={here || !onOpen} onClick={() => onOpen?.(b.id)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '7px 10px', border: 'none', borderBottom: 'var(--bdr)', background: here ? 'var(--b50)' : 'var(--n0)', cursor: here || !onOpen ? 'default' : 'pointer', fontFamily: 'inherit', fontSize: 12, textAlign: 'left' }}>
+                    <span style={{ fontFamily: 'var(--ff-m)', fontSize: 11, color: 'var(--b700)', flexShrink: 0 }}>{b.ref}</span>
+                    <span style={{ flex: 1, minWidth: 0, color: 'var(--n700)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.asset ? `${b.asset.ain} — ${b.asset.name}` : '—'}</span>
+                    <StatusBadge tone={woStatusStyle(b.status)} label={WO_STATUS_LABEL[b.status]} style={{ borderRadius: 3, flexShrink: 0 }} />
+                  </button>
+                )
+              })}
+            </div>
+            {canTransition && sameStatusOthers(wo).length > 0 && wo.status !== 'closed' && wo.status !== 'draft' && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12, color: 'var(--n700)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={applyToSet} onChange={(e) => setApplyToSet(e.target.checked)} />
+                Move the {sameStatusOthers(wo).length} other{sameStatusOthers(wo).length === 1 ? '' : 's'} in {WO_STATUS_LABEL[wo.status]} along with this one
+              </label>
+            )}
+          </div>
+        )}
+
         {/* The usual next step, as one clear button: start the job, then close it. */}
         {canTransition && (wo.status === 'new' || wo.status === 'assigned') && (
           <button onClick={() => transition('in_progress')} disabled={transitioning} className="btn btn-primary" style={{ height: 36, fontSize: 13 }}>
-            Start work
+            {applyToSet && sameStatusOthers(wo).length > 0 ? `Start work on all ${sameStatusOthers(wo).length + 1}` : 'Start work'}
           </button>
         )}
         {canTransition && wo.status === 'in_progress' && (
@@ -285,10 +328,10 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
       {closing && (
         <CloseWorkOrderModal wo={wo} allTasksDone={closing.allTasksDone}
           onClose={() => setClosing(null)}
-          onClosed={async () => {
+          onClosed={async (out) => {
             setClosing(null)
             await reload()
-            toast.success('Work order closed.')
+            toast.success(out ? setResultText(out, 'Closed') : 'Work order closed.')
           }} />
       )}
 

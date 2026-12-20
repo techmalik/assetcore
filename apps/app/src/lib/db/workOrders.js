@@ -28,6 +28,16 @@ export async function createWorkOrder(input) {
   return api.post('/work-orders', input)
 }
 
+/** The same job for several assets: one work order each, raised together. */
+export async function createWorkOrderSet(input) {
+  return api.post('/work-orders/batch', input)
+}
+
+/** Moves every job raised with this one that is in the same status. */
+export async function transitionWorkOrderSet(id, newStatus, comment = '', report) {
+  return api.post(`/work-orders/${id}/transition-set`, { status: newStatus, comment, ...(report ? { report } : {}) })
+}
+
 export async function updateWorkOrder(id, patch) {
   return api.patch(`/work-orders/${id}`, patch)
 }

@@ -63,6 +63,7 @@ export default function Assets() {
   const [selected, setSelected] = useState(null)
   const [modal, setModal] = useState(null)      // null | 'add' | asset (edit)
   const [woAsset, setWoAsset] = useState(null)  // asset for Raise WO
+  const [woAssetSet, setWoAssetSet] = useState(null) // ticked assets for Raise WO
   const [completingAsset, setCompletingAsset] = useState(null)  // asset for Complete Maintenance
   const [detailRefreshToken, setDetailRefreshToken] = useState(0)  // bump to force the open detail panel's activity/PM/inspection lists to refetch
   const [importing, setImporting] = useState(false)
@@ -316,7 +317,8 @@ export default function Assets() {
                     <div style={{ position: 'sticky', top: 0, zIndex: 11, display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', background: 'var(--b50)', borderBottom: '1px solid var(--b200)', fontSize: 12, color: 'var(--b700)', flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 600 }}>{selectedAssets.length} selected</span>
                       <span style={{ color: 'var(--b300)' }}>·</span>
-                      {!archivedView && <button type="button" onClick={() => setTransferList(selectedAssets)} className="btn btn-primary" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Transfer to site…</button>}
+                      {!archivedView && canWO && <button type="button" onClick={() => (selectedAssets.length === 1 ? setWoAsset(selectedAssets[0]) : setWoAssetSet(selectedAssets))} className="btn btn-primary" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Raise work order…</button>}
+                      {!archivedView && <button type="button" onClick={() => setTransferList(selectedAssets)} className="btn btn-secondary" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Transfer to site…</button>}
                       {!archivedView && isAdmin && <button type="button" onClick={() => bulk('archive')} className="btn btn-secondary" style={{ height: 28, padding: '0 12px', fontSize: 12, color: 'var(--srt)', borderColor: 'var(--srt)' }}>Delete…</button>}
                       {archivedView && isAdmin && <button type="button" onClick={() => bulk('restore')} className="btn btn-primary" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Restore</button>}
                       {archivedView && <button type="button" onClick={() => purge(selectedAssets)} className="btn btn-secondary" style={{ height: 28, padding: '0 12px', fontSize: 12, color: 'var(--srt)', borderColor: 'var(--srt)' }}>Delete forever…</button>}
@@ -440,6 +442,15 @@ export default function Assets() {
           orgDepreciation={orgDepreciation}
           onClose={() => setModal(null)}
           onSave={afterSave}
+        />
+      )}
+      {woAssetSet && (
+        <WorkOrderForm
+          assetSet={woAssetSet}
+          users={operators}
+          canAssign={can('wo:assign')}
+          onClose={() => setWoAssetSet(null)}
+          onSaved={() => { setWoAssetSet(null); setSelectedIds(new Set()); load() }}
         />
       )}
       {woAsset && (
