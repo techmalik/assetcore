@@ -13,3 +13,8 @@ export async function getRecentWorkOrders({ locationId } = {}) {
 export async function getDashboardAlerts({ locationId } = {}) {
   return api.get(`/dashboard/alerts${qsFor(locationId)}`)
 }
+
+// Setup an administrator still has to do. Empty for everyone else.
+export async function getSetupReminders() {
+  return api.get('/dashboard/setup')
+}

@@ -186,3 +186,26 @@ describe('station operators and units', () => {
     }
   })
 })
+
+describe('setup reminders on the dashboard', () => {
+  it('counts what is left to set up, for an administrator only', async () => {
+    const owner = await apiAs(USERS.ownerA.email)
+    const site = await makeSite(owner, 'Unstaffed')
+    const type = await owner.post('/api/categories').send({ name: `Loose type ${uniqueSuffix()}` })
+    expect(type.status).toBe(201)
+
+    const before = await owner.get('/api/dashboard/setup')
+    expect(before.status).toBe(200)
+    const count = (body: { key: string; count: number }[], key: string) => body.find((i) => i.key === key)?.count ?? 0
+    expect(count(before.body, 'sites_without_operator')).toBeGreaterThan(0)
+    expect(count(before.body, 'types_without_category')).toBeGreaterThan(0)
+
+    // Naming an operator takes that site off the count.
+    expect((await owner.patch(`/api/sites/${site}`).send({ operator_ids: [USERS.fieldTechA1.id] })).status).toBe(200)
+    const after = await owner.get('/api/dashboard/setup')
+    expect(count(after.body, 'sites_without_operator')).toBe(count(before.body, 'sites_without_operator') - 1)
+
+    const tech = await apiAs(USERS.fieldTechA1.email)
+    expect((await tech.get('/api/dashboard/setup')).body).toEqual([])
+  })
+})

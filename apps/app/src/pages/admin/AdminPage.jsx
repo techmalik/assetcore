@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth, useCan } from '../../lib/AuthContext.jsx'
 import PageShell from '../../components/PageShell.jsx'
 
@@ -39,7 +40,10 @@ export default function Admin() {
   const can = useCan()
   const { roleKey } = useAuth()
   const visibleTabs = TABS.filter((t) => can(t.cap))
-  const [tab, setTab] = useState(visibleTabs[0]?.k)
+  // ?tab= is how a setup reminder on the dashboard lands on the right tab.
+  const [searchParams] = useSearchParams()
+  const asked = searchParams.get('tab')
+  const [tab, setTab] = useState(visibleTabs.some((t) => t.k === asked) ? asked : visibleTabs[0]?.k)
 
   useEffect(() => {
     if (!visibleTabs.some((t) => t.k === tab)) setTab(visibleTabs[0]?.k)

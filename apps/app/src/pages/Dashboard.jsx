@@ -11,6 +11,7 @@ import { errorText } from '../lib/errors'
 import { useMoney } from '../lib/money'
 import { todayISO, addDaysISO } from '../lib/dates'
 import PageShell from '../components/PageShell.jsx'
+import SetupReminders from '../components/SetupReminders.jsx'
 
 const ALERT_SEVERITY_STYLE = {
   critical: { c: 'var(--srt)', bg: 'var(--srb)' },
@@ -159,6 +160,8 @@ export default function Dashboard() {
               Export
             </button>
           </div>
+
+          <SetupReminders />
 
           {statsErr && (
             <div style={{background:'var(--srb)',border:'1px solid var(--srbr)',borderRadius:6,padding:'10px 14px',marginBottom:16,fontSize:13,color:'var(--srt)'}}>

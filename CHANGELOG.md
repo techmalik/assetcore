@@ -5,6 +5,13 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Setup reminders on the dashboard.** An administrator sees what is left to
+  set up: asset types with no Category, sites with no station operator, people
+  in no Category. Each line opens the Admin tab that fixes it and can be
+  dismissed; a dismissed line comes back only if its count goes up.
+- **A click on a notification opens the record.** It used to take a second
+  click on a small Open link.
+
 - **One work order for several assets.** The work order form takes more than
   one asset, and the assets list has **Raise work order** for the ticked rows.
   It makes one work order per asset, raised together as a set, so each asset

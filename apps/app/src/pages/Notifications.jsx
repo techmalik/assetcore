@@ -141,7 +141,15 @@ export default function Notifications() {
     })
   }, [panel])
 
+  // A click on a notice goes to the record it is about. One with nowhere to go
+  // (a low stock notice, a system message) opens in the panel beside the list.
   const handleSelect = (n) => {
+    const target = notificationHref(n)
+    if (target) {
+      if (!n.read) markRead(n.id)
+      nav(target)
+      return
+    }
     setSelected(n)
     setPanel('detail')
     setMobileView('content')
@@ -232,10 +240,7 @@ export default function Notifications() {
                               <span style={{flexShrink:0,fontSize:10,fontWeight:500,color:m.c,background:m.bg,borderRadius:2,padding:'0 5px',lineHeight:'15px'}}>{m.label}</span>
                               <span style={{flex:1,minWidth:0,fontSize:11,color:'var(--n500)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{n.body || ''}</span>
                               {notificationHref(n) && (
-                                <button type="button" title="Open" onClick={(e) => { e.stopPropagation(); openEntity(n) }}
-                                  style={{flexShrink:0,background:'none',border:'none',padding:'0 2px',cursor:'pointer',color:'var(--b600)',fontSize:11,lineHeight:'15px'}}>
-                                  Open ›
-                                </button>
+                                <span aria-hidden="true" style={{flexShrink:0,color:'var(--b600)',fontSize:11,lineHeight:'15px'}}>Open ›</span>
                               )}
                             </div>
                           </div>
