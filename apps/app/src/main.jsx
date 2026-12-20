@@ -9,6 +9,7 @@ import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/500.css'
 import '@assetcore/ui/index.css'
+import { installStickyTableScroll } from './lib/stickyScroll.js'
 
 // A browser driven by a script (Selenium, Puppeteer, Playwright) says so in
 // navigator.webdriver. AssetCore is a private application, so on a live
@@ -19,6 +20,8 @@ if (import.meta.env.PROD && !local && navigator.webdriver) {
   document.getElementById('root').textContent = 'Automated browsers are not allowed to use AssetCore.'
   throw new Error('automated browser refused')
 }
+
+installStickyTableScroll()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

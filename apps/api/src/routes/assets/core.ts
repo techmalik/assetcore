@@ -26,8 +26,10 @@ export const coreRouter = Router()
 // the DB check constraint) — new writes aren't steered away from them here,
 // the UI picker does that (Assets.jsx's STATUS_PICKER_KEYS).
 //
-// 'inactive' (0027) is what an asset at a shut-down site is. It is set by the
-// shutdown and cleared by a reopen or a transfer out; the UI never offers it.
+// 'inactive' (0027) is what an asset at a shut-down site is, and since the
+// NGML review it can also be picked by hand for an asset that is out of use.
+// A shutdown remembers the status it replaced in status_before_shutdown, and a
+// reopen restores only those, so an asset set Inactive by hand stays Inactive.
 
 // photos/documents are intentionally NOT in this list — they may only change
 // via the dedicated upload/remove endpoints below, which validate file

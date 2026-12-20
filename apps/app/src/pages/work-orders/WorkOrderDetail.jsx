@@ -10,6 +10,7 @@ import { errorText } from '../../lib/errors'
 import { PriorityBadge, TypeBadge, SlaDue } from './badges.jsx'
 import { WorkOrderForm } from './WorkOrderForm.jsx'
 import { Checklist, SpendApproval, PartsSection } from './detailSections.jsx'
+import { CloseWorkOrderModal } from './CloseWorkOrderModal.jsx'
 
 export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canAssign, users }) {
   const { money } = useMoney()
@@ -22,6 +23,8 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
   const [transitioning, setTransitioning] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [editing, setEditing] = useState(false)
+  // null, or { allTasksDone } while the close dialog is open.
+  const [closing, setClosing] = useState(null)
   const fileRef = useRef(null)
 
   useEffect(() => {
@@ -34,11 +37,29 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
   // Ticking a task or moving stock changes the job without changing its
   // status, so those sections refetch rather than patching local state.
   const reload = useCallback(async () => {
-    setWo(await getWorkOrder(woId))
+    const fresh = await getWorkOrder(woId)
+    setWo(fresh)
     onUpdate()
+    return fresh
   }, [woId, onUpdate])
 
+  // Ticking the first step starts the job on the server (Open or Assigned to
+  // WIP). Ticking the last one offers to close it; it never closes by itself,
+  // because closing takes the parts out of stock and cannot be undone.
+  const allDone = (w) => (w.tasks || []).length > 0 && w.tasks.every((t) => t.done)
+  const checklistChanged = useCallback(async () => {
+    const before = wo
+    const fresh = await reload()
+    if (before && before.status !== 'in_progress' && fresh.status === 'in_progress') {
+      toast.success('Work started. The work order is now WIP.')
+    }
+    if (canTransition && before && !allDone(before) && allDone(fresh) && WO_TRANSITIONS[fresh.status]?.includes('closed') && fresh.status !== 'draft') {
+      setClosing({ allTasksDone: true })
+    }
+  }, [wo, reload, toast, canTransition])
+
   async function transition(newStatus) {
+    if (newStatus === 'closed' && wo.status !== 'draft') { setClosing({ allTasksDone: false }); return }
     setTransitioning(true)
     try {
       await transitionWorkOrder(wo.id, newStatus)
@@ -116,8 +137,8 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
             {/* Drafts now come from two places: the health monitor (no creator)
                 and a person who sent the job for approval when raising it. */}
             {wo.created_by
-              ? <>A draft waiting for approval. It moves to <strong>New</strong> when the person it was sent to accepts it.</>
-              : <>Auto-drafted by the health monitor. Review it and approve it into <strong>New</strong> below, or close it to dismiss.</>}
+              ? <>A draft waiting for approval. It moves to <strong>Open</strong> when the person it was sent to accepts it.</>
+              : <>Auto-drafted by the health monitor. Review it and approve it into <strong>Open</strong> below, or close it to dismiss.</>}
           </div>
         )}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -154,6 +175,18 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
           </div>
         )}
 
+        {/* The usual next step, as one clear button: start the job, then close it. */}
+        {canTransition && (wo.status === 'new' || wo.status === 'assigned') && (
+          <button onClick={() => transition('in_progress')} disabled={transitioning} className="btn btn-primary" style={{ height: 36, fontSize: 13 }}>
+            Start work
+          </button>
+        )}
+        {canTransition && wo.status === 'in_progress' && (
+          <button onClick={() => setClosing({ allTasksDone: false })} className="btn btn-primary" style={{ height: 36, fontSize: 13 }}>
+            Complete and close
+          </button>
+        )}
+
         {canTransition && nextStatuses.length > 0 && (
           <div>
             <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--n500)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 8, fontFamily: 'var(--ff-m)' }}>
@@ -170,7 +203,7 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
           </div>
         )}
 
-        <Checklist wo={wo} canEdit={canEdit} onChanged={reload} />
+        <Checklist wo={wo} canEdit={canEdit} onChanged={checklistChanged} />
 
         <PartsSection wo={wo} canEdit={canEdit} onChanged={reload} />
 
@@ -178,7 +211,7 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
           canSubmit={can('approval:create')} onChanged={reload} />
 
         {/* Letting a draft go ahead, decided by the person it is sent to.
-            Accepting it moves the job to New on the server. */}
+            Accepting it moves the job to Open on the server. */}
         {wo.status === 'draft' && (
           <SendForApproval entityType="work_order" entityId={wo.id} kind="wo_approval"
             title={`${wo.ref} — ${wo.title}`} heading="Approval to proceed" onChanged={reload} />
@@ -247,6 +280,16 @@ export function WODetail({ woId, onClose, onUpdate, canTransition, canEdit, canA
           <input value={comment} onChange={e => setComment(e.target.value)} className="input" placeholder="Add a comment…" style={{ flex: 1, height: 34, fontSize: 13 }} />
           <button type="submit" disabled={posting || !comment.trim()} className="btn btn-primary" style={{ height: 34, padding: '0 14px', fontSize: 13, flexShrink: 0, opacity: !comment.trim() ? .5 : 1 }}>Post</button>
         </form>
+      )}
+
+      {closing && (
+        <CloseWorkOrderModal wo={wo} allTasksDone={closing.allTasksDone}
+          onClose={() => setClosing(null)}
+          onClosed={async () => {
+            setClosing(null)
+            await reload()
+            toast.success('Work order closed.')
+          }} />
       )}
 
       {editing && (

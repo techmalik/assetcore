@@ -577,6 +577,21 @@ body { padding-top: var(--banner-h, 0px); }
    ≤768px block above additionally forces a minimum table width so narrow
    tables still scroll instead of squishing their columns unreadably. */
 .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+/* The app's scrollbars are 4px, too thin to grab. A wide table's slide bar is
+   one people drag, so it gets a real thickness, and so does the floating copy
+   that lib/stickyScroll.js pins to the bottom of the visible part of a table. */
+.table-scroll::-webkit-scrollbar, .sticky-hscroll::-webkit-scrollbar { height: 12px; }
+.table-scroll::-webkit-scrollbar-track, .sticky-hscroll::-webkit-scrollbar-track { background: var(--n100); }
+.table-scroll::-webkit-scrollbar-thumb, .sticky-hscroll::-webkit-scrollbar-thumb {
+  background: var(--n400); border-radius: 6px; border: 2px solid var(--n100);
+}
+.table-scroll::-webkit-scrollbar-thumb:hover, .sticky-hscroll::-webkit-scrollbar-thumb:hover { background: var(--n500); }
+.sticky-hscroll {
+  position: fixed; z-index: 40; height: 14px; overflow-x: scroll; overflow-y: hidden;
+  background: var(--n100); border-top: 1px solid var(--n200);
+}
+@media (max-width: 768px) { .sticky-hscroll { display: none !important; } }
+@media print { .sticky-hscroll { display: none !important; } }
 
 /* Dashboard grids — fixed desktop columns, single column on mobile */
 .dash-main-grid { grid-template-columns: 280px 1fr; }

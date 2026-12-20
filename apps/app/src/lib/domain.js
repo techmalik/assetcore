@@ -41,9 +41,11 @@ const meta = (entries) => Object.fromEntries(entries.map(([key, label, tone]) =>
 // waiting for approval is muted so it does not look like real work yet.
 export const WO_STATUS = meta([
   ['draft', 'Draft', 'neutral'],
-  ['new', 'New', 'blue'],
+  // Open and WIP are the words NGML's teams use for a raised job and one being
+  // worked on. The stored values stay `new` and `in_progress`.
+  ['new', 'Open', 'blue'],
   ['assigned', 'Assigned', 'blue'],
-  ['in_progress', 'In Progress', 'blue'],
+  ['in_progress', 'WIP', 'blue'],
   ['awaiting_parts', 'Awaiting Parts', 'blue'],
   ['inspection', 'Inspection', 'blue'],
   ['closed', 'Closed', 'blue'],
@@ -69,8 +71,9 @@ export const ASSET_STATUS = meta([
   ['operational', 'Operational', 'good'],
   ['maintenance', 'Maintenance', 'warn'],
   ['standby', 'Standby', 'info'],
-  ['offline', 'Offline', 'muted'],
-  ['inactive', 'Inactive', 'faint'], // at a shut-down site (0027)
+  // 'offline' is shown as Non-Operational, the word NGML's register uses.
+  ['offline', 'Non-Operational', 'muted'],
+  ['inactive', 'Inactive', 'faint'], // set by hand, or by a site shutdown (0027)
   ['attention', 'Attention', 'warn'],
   ['critical', 'Critical', 'bad'],
 ])

@@ -207,7 +207,7 @@ export async function applyDirectOutcome(
       `insert into public.work_order_activity (org_id, work_order_id, user_id, kind, body)
        values (current_org_id(), $1, $2, 'status_change', $3)`,
       [ap.entity_id, actorId, moved
-        ? `Approved${notes ? `: ${notes}` : ''}. Status changed to New.`
+        ? `Approved${notes ? `: ${notes}` : ''}. Status changed to Open.`
         : `Approval accepted${notes ? `: ${notes}` : ''}. The job had already left Draft, so its status was not changed.`]
     )
     await writeAuditLog(c, {

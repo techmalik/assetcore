@@ -16,7 +16,9 @@ import { ASSET_STATUS, toneOf, labelOf } from '../../lib/domain'
 // apps/api/src/routes/workOrders.ts). Hand-picking it on a form produced a
 // status that immediately disagreed with the work. Still a legal value — the
 // spread below keeps it selectable on a row that already has it.
-export const STATUS_PICKER_KEYS = ['operational', 'standby', 'offline']
+// `inactive` can be picked by hand (an asset out of use) and is also what a
+// site shutdown sets. A reopen only restores the ones the shutdown switched off.
+export const STATUS_PICKER_KEYS = ['operational', 'standby', 'offline', 'inactive']
 
 // Status values kept legal by 0012 for backwards compatibility but no longer
 // written by anything — they described health, which now has its own filter.

@@ -536,12 +536,14 @@ export function AssetDetailPanel({ asset, canEdit, canWO, canCompleteMaintenance
             )
           ) : (
             <>
-              {/* An inactive asset is at a shut-down site: completing maintenance
-                  or raising a job there is refused, so the buttons are not offered.
-                  Transfer is how it gets back to work. */}
+              {/* An inactive asset is out of use, by hand or because its site is
+                  shut down, so completing maintenance or raising a job is not
+                  offered. */}
               {asset.status === 'inactive' && (
                 <div style={{ fontSize: 12, color: 'var(--n600)', background: 'var(--n50)', border: 'var(--bdr)', borderRadius: 6, padding: '8px 10px', lineHeight: 1.5 }}>
-                  {asset.site?.name || 'Its site'} is shut down, so no work can be raised on this asset. Transfer it to an active site, or reopen the site.
+                  {asset.site?.status === 'shutdown'
+                    ? `${asset.site?.name || 'Its site'} is shut down, so no work can be raised on this asset. Transfer it to an active site, or reopen the site.`
+                    : 'This asset is Inactive, so no work can be raised on it. Edit it and change its status to bring it back into use.'}
                 </div>
               )}
               {canCompleteMaintenance && asset.status !== 'inactive' && <button onClick={onCompleteMaintenance} className="btn btn-primary" style={{ width: '100%', height: 36, fontSize: 13 }}>Complete Maintenance</button>}

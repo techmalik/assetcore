@@ -37,7 +37,7 @@ const REPORT_FIELDS = [
 ]
 
 const WO_STATUS_LABEL: Record<string, string> = {
-  draft: 'Draft', new: 'New', assigned: 'Assigned', in_progress: 'In Progress',
+  draft: 'Draft', new: 'Open', assigned: 'Assigned', in_progress: 'WIP',
   awaiting_parts: 'Awaiting Parts', inspection: 'Inspection', closed: 'Closed',
 }
 
@@ -78,6 +78,10 @@ export async function recordAssignment(c: PoolClient, orgId: string, woId: strin
 // Only ever moves an asset between `operational` and `maintenance`. `offline`
 // and `standby` are deliberate operator decisions and are never overridden —
 // a decommissioned asset with an open WO stays offline.
+//
+// "Being worked on" is every status after work starts and before the job
+// closes. Counting only in_progress put an asset back to Operational the
+// moment its job paused for parts or for the final check.
 async function syncAssetStatusForWorkOrder(c: PoolClient, assetId: string | null, actorId: string): Promise<void> {
   if (!assetId) return
 
@@ -87,7 +91,8 @@ async function syncAssetStatusForWorkOrder(c: PoolClient, assetId: string | null
 
   const { rows: active } = await c.query(
     `select 1 from public.work_orders
-     where asset_id = $1 and deleted_at is null and status = 'in_progress' limit 1`,
+     where asset_id = $1 and deleted_at is null
+       and status in ('in_progress', 'awaiting_parts', 'inspection') limit 1`,
     [assetId]
   )
   const next = active[0] ? 'maintenance' : 'operational'
@@ -260,4 +265,25 @@ export async function transitionWorkOrder(
   if (to === 'closed') await refreshAssetHealth(c, woFull.asset_id, actorId)
 
   return { data: { ...woFull, defects_resolved: resolvedDefects } }
+}
+
+/**
+ * Moves a job that has not been started (Open or Assigned) to WIP, because
+ * somebody has just done real work on it: ticked a checklist step. Goes through transitionWorkOrder so the start time is stamped and the
+ * asset goes under maintenance, exactly as the Start work button does.
+ *
+ * Does nothing for a job in any other status, and returns the status the job
+ * has afterwards so the caller can tell the client.
+ */
+export async function startWorkIfNotStarted(
+  c: PoolClient,
+  woId: string,
+  { actorId, reason, ip = null }: { actorId: string; reason: string; ip?: string | null }
+): Promise<string | null> {
+  const { rows } = await c.query('select status from public.work_orders where id = $1 and deleted_at is null', [woId])
+  const status: string | undefined = rows[0]?.status
+  if (!status) return null
+  if (status !== 'new' && status !== 'assigned') return status
+  const moved = await transitionWorkOrder(c, woId, 'in_progress', { actorId, ip, comment: reason })
+  return 'error' in moved ? status : 'in_progress'
 }

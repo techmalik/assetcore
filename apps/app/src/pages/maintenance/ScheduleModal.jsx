@@ -78,7 +78,7 @@ export function ScheduleModal({ onClose, onSaved, users, assets, schedule }) {
               <option value="">— Not asset-specific —</option>
               {assetMissing && <option value={schedule.asset_id}>{schedule.asset.ain} - {schedule.asset.name}</option>}
               {/* Inactive = at a shut-down site, where the API refuses new schedules. */}
-              {(assets||[]).map(a => <option key={a.id} value={a.id} disabled={a.status === 'inactive'}>{a.ain} — {a.name}{a.status === 'inactive' ? ' (site shut down)' : ''}</option>)}
+              {(assets||[]).map(a => <option key={a.id} value={a.id} disabled={a.status === 'inactive'}>{a.ain} — {a.name}{a.status === 'inactive' ? ' (inactive)' : ''}</option>)}
             </select>
           </label>
           <p style={{fontSize:11.5,color:'var(--n500)',lineHeight:1.5,marginTop:-4}}>

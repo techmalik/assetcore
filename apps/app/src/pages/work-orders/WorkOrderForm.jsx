@@ -180,7 +180,7 @@ export function WorkOrderForm({ wo, asset, sites = [], assets = [], users = [], 
           <p style={{ fontSize: 11.5, color: 'var(--n500)', marginTop: 6, lineHeight: 1.5 }}>
             {approverId
               ? 'The work order stays a Draft until they accept it. They can also forward it to someone above them, return it to you to change, or discard it.'
-              : 'The work order is created straight into New, with no approval step.'}
+              : 'The work order is created straight into Open, with no approval step.'}
           </p>
         </div>
       )}

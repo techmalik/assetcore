@@ -259,7 +259,7 @@ export default function Dashboard() {
                   {c:'var(--sg)',cc:'var(--sgt)',l:'Healthy',        n: hb?.good,       href:'/assets?health=good'},
                   {c:'var(--sa)',cc:'var(--sat)',l:'Attention Req.', n: hb?.attention,  href:'/assets?health=attention'},
                   {c:'var(--sr)',cc:'var(--srt)',l:'Critical',       n: hb?.critical,   href:'/assets?health=critical'},
-                  {c:'var(--n300)',cc:'var(--n500)',l:'Offline / inactive', n: hb?.offline,    href:'/assets?status=offline'},
+                  {c:'var(--n300)',cc:'var(--n500)',l:'Non-operational / inactive', n: hb?.offline,    href:'/assets?status=offline'},
                 ].map(row => (
                   <div key={row.l} role="button" tabIndex={0} onClick={() => nav(row.href)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') nav(row.href) }}
                     style={{display:'flex',alignItems:'center',justifyContent:'space-between',fontSize:12,padding:'4px 6px',margin:'0 -6px',borderRadius:4,cursor:'pointer'}}

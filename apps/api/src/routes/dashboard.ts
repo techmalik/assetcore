@@ -91,7 +91,7 @@ dashboardRouter.get('/dashboard/stats', async (req, res) => {
         : skip,
     ])
 
-    const byStatus: Record<string, number> = { operational: 0, attention: 0, critical: 0, offline: 0, inactive: 0 }
+    const byStatus: Record<string, number> = { operational: 0, maintenance: 0, standby: 0, attention: 0, critical: 0, offline: 0, inactive: 0 }
     const today = new Date(new Date().toISOString().slice(0, 10))
     const eolHorizon = new Date(today); eolHorizon.setFullYear(today.getFullYear() + 2)
     let geotagged = 0, valueCents = 0, nbvCents = 0, nbvKnown = 0, nearingEol = 0, pastEol = 0

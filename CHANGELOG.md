@@ -5,6 +5,23 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Work orders move by themselves: Open, WIP, Closed.** A raised job now reads
+  **Open** (was New) and one being worked on reads **WIP** (was In Progress).
+  Ticking the first checklist step moves an Open or Assigned job to WIP, and
+  there is a **Start work** button for a job with no checklist. Ticking the
+  last step offers to close the job; it never closes by itself, because closing
+  takes the parts out of stock. Closing now asks what was done, hours worked
+  and downtime, which is what the reliability figures on Analytics read.
+- **An asset stays Under Maintenance until its job closes.** It used to go back
+  to Operational when the job paused for parts or for the final check.
+- **Non-Operational and Inactive statuses.** Offline is now shown as
+  **Non-Operational**, and **Inactive** can be picked on an asset (it was set
+  only by shutting a site down). Reopening a site restores only the assets the
+  shutdown switched off; one set Inactive by hand stays Inactive.
+- **A slide bar that is always in reach on wide tables.** The left-right bar
+  now stays at the bottom of the part of the table you can see, and is thick
+  enough to drag. Before, it sat under the last row.
+
 - **Health follows the maintenance dates again.** An asset with a last and
   a next maintenance date scores 100 on the day it was serviced, falling in a
   straight line to 0 on the day the next service is due (0 once overdue).

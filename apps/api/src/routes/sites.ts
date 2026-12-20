@@ -95,12 +95,16 @@ sitesRouter.post('/sites/:id/reopen', requireCap('org:manage'), async (req, res)
     if (!cur[0]) return { error: 'not_found' as const }
     if (cur[0].status !== 'shutdown') return { error: 'not_shutdown' as const }
 
-    // Only inactive assets are restored. One that was edited or moved while
-    // the site was down already carries a live status and is not ours to reset.
+    // Only assets the shutdown itself switched off are restored: those carry
+    // the status they had in status_before_shutdown. One set Inactive by hand
+    // (before the shutdown, or in a file imported during it) has none and
+    // stays Inactive. One edited or moved while the site was down already
+    // carries a live status and is not ours to reset.
     const { rowCount } = await c.query(
       `update public.assets
-       set status = coalesce(status_before_shutdown, 'operational'), status_before_shutdown = null
-       where site_id = $1 and deleted_at is null and status = 'inactive'`,
+       set status = status_before_shutdown, status_before_shutdown = null
+       where site_id = $1 and deleted_at is null and status = 'inactive'
+         and status_before_shutdown is not null`,
       [req.params.id]
     )
     const { rows } = await c.query(

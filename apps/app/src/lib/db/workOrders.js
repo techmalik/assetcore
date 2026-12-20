@@ -32,8 +32,9 @@ export async function updateWorkOrder(id, patch) {
   return api.patch(`/work-orders/${id}`, patch)
 }
 
-export async function transitionWorkOrder(id, newStatus, comment = '') {
-  return api.post(`/work-orders/${id}/transition`, { status: newStatus, comment })
+/** `report` is the completion report sent when closing (see CloseWorkOrderModal). */
+export async function transitionWorkOrder(id, newStatus, comment = '', report) {
+  return api.post(`/work-orders/${id}/transition`, { status: newStatus, comment, ...(report ? { report } : {}) })
 }
 
 export async function addWorkOrderComment(workOrderId, body) {
