@@ -104,7 +104,7 @@ type InvolvedIn = { id: string; entity_type: string; entity_id: string; requeste
  * it, everyone who has acted on it or had it sent to them, whoever holds it
  * now, and the people responsible for the record it is about.
  */
-export async function approvalInvolved(c: PoolClient, ap: InvolvedIn): Promise<string[]> {
+async function approvalInvolved(c: PoolClient, ap: InvolvedIn): Promise<string[]> {
   const ids = new Set<string>()
   const add = (id: unknown) => { if (typeof id === 'string' && id) ids.add(id) }
   add(ap.requester_id); add(ap.assignee_id)

@@ -326,7 +326,7 @@ export function WODetail({ woId, onClose, onUpdate, onOpen, canTransition, canEd
       )}
 
       {closing && (
-        <CloseWorkOrderModal wo={wo} allTasksDone={closing.allTasksDone}
+        <CloseWorkOrderModal wo={wo} allTasksDone={closing.allTasksDone} defaultAll={applyToSet && !closing.allTasksDone}
           onClose={() => setClosing(null)}
           onClosed={async (out) => {
             setClosing(null)

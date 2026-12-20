@@ -22,7 +22,7 @@ const num = (v) => (v === '' || v == null ? undefined : Number(v))
  * along with it, with the same report on each. `onClosed` is given how many
  * closed and which could not.
  */
-export function CloseWorkOrderModal({ wo, allTasksDone = false, onClose, onClosed }) {
+export function CloseWorkOrderModal({ wo, allTasksDone = false, defaultAll = false, onClose, onClosed }) {
   const { form, set } = useForm({
     completion_notes: wo.completion_notes || '',
     root_cause: wo.root_cause || '',
@@ -33,7 +33,7 @@ export function CloseWorkOrderModal({ wo, allTasksDone = false, onClose, onClose
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const others = (wo.batch || []).filter((b) => b.id !== wo.id && b.status === wo.status)
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useState(defaultAll)
   const partCount = wo.parts?.length ?? wo.part_count ?? 0
 
   async function submit(e) {

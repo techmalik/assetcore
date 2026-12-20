@@ -117,7 +117,7 @@ export default function WorkOrders() {
             Assigned to me
           </button>
           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-            {[['all', 'All'], ['open', 'Open'], ...Object.entries(WO_STATUS_LABEL)].map(([v, l]) => (
+            {[['all', 'All'], ['open', 'Not closed'], ...Object.entries(WO_STATUS_LABEL)].map(([v, l]) => (
               <button key={v} onClick={() => setFilterStatus(v)} className="filter-pill" style={{ height: 28, padding: '0 10px', border: `1px solid ${filterStatus === v ? 'var(--b300)' : 'var(--n200)'}`, borderRadius: 4, background: filterStatus === v ? 'var(--b50)' : 'var(--n0)', fontSize: 11, color: filterStatus === v ? 'var(--b700)' : 'var(--n600)', fontWeight: filterStatus === v ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', fontFamily: 'inherit' }}>{l}</button>
             ))}
           </div>
