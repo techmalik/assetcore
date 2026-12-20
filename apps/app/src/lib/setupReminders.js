@@ -20,7 +20,7 @@ const TEXT = {
     href: '/admin?tab=sites',
   }),
   people_without_category: (n) => ({
-    title: `${n} ${plural(n, 'person is', 'people are')} in no Category`,
+    title: `${n} ${plural(n, 'supervisor or officer is', 'supervisors and officers are')} in no Category`,
     body: 'People are told about work on their unit\'s assets. Open a person\'s Access to set their Categories.',
     action: 'Open Users & Roles',
     href: '/admin?tab=users',

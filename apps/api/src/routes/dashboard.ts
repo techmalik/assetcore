@@ -257,7 +257,8 @@ dashboardRouter.get('/dashboard/recent-work-orders', async (req, res) => {
 
 // What an administrator still has to set up before a feature can do its job:
 // asset types with no Category, sites with no station operator, people in no
-// Category. Each is a count and nothing else, and only for someone who can
+// Category (supervisors and officers only: they do the work on a unit's
+// assets, an administrator or a viewer need not be in one). Each is a count and nothing else, and only for someone who can
 // open the Admin tab that fixes it; everyone else gets an empty list.
 dashboardRouter.get('/dashboard/setup', async (req, res) => {
   const canOrg = hasCap(req, 'org:manage')
@@ -268,7 +269,7 @@ dashboardRouter.get('/dashboard/setup', async (req, res) => {
     const [types, sites, people] = await Promise.all([
       canOrg ? one('select count(*)::int as n from public.asset_categories where discipline_id is null') : 0,
       canOrg ? one("select count(*)::int as n from public.sites where deleted_at is null and coalesce(cardinality(operator_ids), 0) = 0") : 0,
-      canUsers ? one("select count(*)::int as n from public.memberships where status = 'active' and coalesce(cardinality(discipline_ids), 0) = 0") : 0,
+      canUsers ? one("select count(*)::int as n from public.memberships where status = 'active' and role_key in ('supervisor', 'officer') and coalesce(cardinality(discipline_ids), 0) = 0") : 0,
     ])
     return [
       { key: 'types_without_category', count: types },

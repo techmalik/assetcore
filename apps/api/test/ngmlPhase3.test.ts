@@ -205,6 +205,13 @@ describe('setup reminders on the dashboard', () => {
     const after = await owner.get('/api/dashboard/setup')
     expect(count(after.body, 'sites_without_operator')).toBe(count(before.body, 'sites_without_operator') - 1)
 
+    // People: supervisors and officers only. Putting the one officer counted
+    // here in a Category takes one off; the owner, in none, was never counted.
+    const people = count(after.body, 'people_without_category')
+    const fieldCount = await withClient((c) => c.query<{ n: number }>(
+      "select count(*)::int as n from public.memberships where org_id = $1 and status = 'active' and role_key in ('supervisor','officer') and coalesce(cardinality(discipline_ids), 0) = 0", [ORG_A]).then((r) => r.rows[0].n))
+    expect(people).toBe(fieldCount)
+
     const tech = await apiAs(USERS.fieldTechA1.email)
     expect((await tech.get('/api/dashboard/setup')).body).toEqual([])
   })
