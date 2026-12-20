@@ -1,6 +1,6 @@
 import { Where } from '../../http/query.js'
 import { DEFECT_STATUSES } from '@assetcore/domain'
-import { col, applyFilters, LIMIT_SQL, rows } from '../common.js'
+import { col, applyFilters, LIMIT_SQL, rows, ASSET_FILTERS } from '../common.js'
 import type { Dataset } from '../common.js'
 
 export const defects: Dataset = {
@@ -8,13 +8,13 @@ export const defects: Dataset = {
   label: 'Defects',
   description: 'Raised defects with severity, status, owner, due date and resolution.',
   cap: 'defect:read',
-  filters: ['location', 'site', 'status', 'date'],
+  filters: ['location', 'site', 'status', 'date', ...ASSET_FILTERS],
   dateLabel: 'Identified',
   statuses: DEFECT_STATUSES,
   build: async ({ c, f }) => {
     const w = new Where()
     w.add('d.deleted_at is null')
-    applyFilters(w, f, { site: 'd.site_id', location: 's.location_id', date: 'd.identified_date', status: 'd.status' })
+    applyFilters(w, f, { site: 'd.site_id', location: 's.location_id', date: 'd.identified_date', status: 'd.status', asset: 'd.asset_id' })
     const data = await rows(c, `
       select d.ref, d.title, d.severity, d.status, d.category, a.ain as asset_ain, a.name as asset_name,
         loc.name as location, s.name as site, rep.full_name as reported_by, asg.full_name as assigned_to,

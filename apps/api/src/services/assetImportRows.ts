@@ -17,7 +17,14 @@ type ImportRow = Record<string, string>
 const HEADER_ALIASES: Record<string, string> = {
   asset_tag: 'ain', tag: 'ain', tag_number: 'ain', tag_no: 'ain', asset_id: 'ain', asset_number: 'ain', asset_no: 'ain',
   asset_name: 'name', asset_description: 'name', equipment: 'name', equipment_name: 'name',
-  category_code: 'category', category_name: 'category', asset_category: 'category', asset_type: 'category',
+  // Since 0041 the register has two levels. Inside the import, `category`
+  // still means the asset TYPE (Valve, Compressor), which is what that column
+  // always held, and `discipline` is what the app now calls Category
+  // (Electrical, Mechanical, ...). A file's own `category` column is read as
+  // the discipline, and falls back to the type when it does not name one
+  // (assetImport.ts), so files made before the change still import.
+  asset_type: 'category', type: 'category', equipment_type: 'category', type_code: 'category', category_code: 'category',
+  category: 'discipline', category_name: 'discipline', asset_category: 'discipline', unit: 'discipline', department: 'discipline',
   plant: 'site', plant_code: 'site', plant_name: 'site', site_code: 'site', site_name: 'site', station: 'site', facility: 'site',
   location_code: 'location', location_name: 'location', region: 'location', zone: 'location',
   parent: 'parent_ain', parent_tag: 'parent_ain', parent_asset: 'parent_ain',

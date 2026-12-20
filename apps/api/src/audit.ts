@@ -72,7 +72,7 @@ export async function writeAuditLog(client: PoolClient, entry: OrgAuditEntry): P
   )
 }
 
-type AuditFact = Pick<OrgAuditEntry, 'action' | 'entityType' | 'entityId' | 'before' | 'after'>
+type AuditFact = Pick<OrgAuditEntry, 'action' | 'entityType' | 'entityId' | 'before' | 'after' | 'entityLabel'>
 
 /**
  * An audit row for something the caller did: the org, the actor, the IP and

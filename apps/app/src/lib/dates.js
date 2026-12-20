@@ -52,3 +52,14 @@ export function fmtDateTime(ts, empty = '—') {
   if (!ts) return empty
   return new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
+
+/** `iso` (YYYY-MM-DD) moved on by whole months, clamped to the month's last
+ * day: 31 Jan + 1 month is 28 or 29 Feb, not 3 Mar. */
+export function addMonthsISO(iso, months) {
+  const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number)
+  if (!y || !m || !d) return ''
+  const first = new Date(Date.UTC(y, m - 1 + months, 1))
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate()
+  first.setUTCDate(Math.min(d, last))
+  return first.toISOString().slice(0, 10)
+}

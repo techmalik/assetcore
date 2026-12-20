@@ -58,5 +58,8 @@ export function parseCommon(ds: Dataset, schema: SchemaFlags, q: Request['query'
     if (DAY.test(str('to'))) f.to = str('to')
   }
   if (allowed.includes('status') && ds.statuses?.includes(str('status'))) f.status = str('status')
+  if (allowed.includes('category') && UUID.test(str('category_id'))) f.category_id = str('category_id')
+  if (allowed.includes('asset_type') && UUID.test(str('asset_type_id'))) f.asset_type_id = str('asset_type_id')
+  if (allowed.includes('asset') && UUID.test(str('asset_id'))) f.asset_id = str('asset_id')
   return f
 }

@@ -64,7 +64,7 @@ describe('asset import', () => {
     ])
     expect(results.map((r) => r.status)).toEqual(Array(7).fill('error'))
     expect(results.map((r) => r.message)).toEqual([
-      'unknown category "No Such Category"',
+      'unknown asset type "No Such Category"',
       'unknown location "Atlantis"',
       'unknown site "Lagos DS-99"',
       `parent_ain "NOPE-${s}" not found — list a parent above its children`,
@@ -118,7 +118,7 @@ describe('asset import', () => {
 
     // Without the tick the same file is refused row by row and creates nothing.
     const strict = await api.post('/api/assets/import').send({ rows })
-    expect(strict.body.results[0]).toMatchObject({ status: 'error', message: `unknown category "Skid ${s}"` })
+    expect(strict.body.results[0]).toMatchObject({ status: 'error', message: `unknown asset type "Skid ${s}"` })
     expect(strict.body.missing.categories).toEqual([`Skid ${s}`])
 
     // With it, the location, site and category are made and the asset lands in them.

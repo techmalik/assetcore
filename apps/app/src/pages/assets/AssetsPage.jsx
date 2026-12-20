@@ -5,7 +5,7 @@ import { listAssets, softDeleteAsset, restoreAsset, bulkAssets } from '../../lib
 import TransferAssetsModal from '../../components/TransferAssetsModal.jsx'
 import { listSites } from '../../lib/db/sites'
 import { listLocations } from '../../lib/db/locations'
-import { listCategories } from '../../lib/db/categories'
+import { listCategories, listDisciplines } from '../../lib/db/categories'
 import { listOrgUsers } from '../../lib/db/orgMembers'
 import { getOrg } from '../../lib/db/org'
 import { useAuth, useCan } from '../../lib/AuthContext.jsx'
@@ -57,6 +57,8 @@ export default function Assets() {
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
+  // Category is the unit (Electrical, Mechanical…); it narrows the types offered.
+  const [categoryFilter, setCategoryFilter] = useState('')
   const [locationFilter, setLocationFilter] = useState('')
   const [selected, setSelected] = useState(null)
   const [modal, setModal] = useState(null)      // null | 'add' | asset (edit)
@@ -75,12 +77,12 @@ export default function Assets() {
     { initial: [], keepPrevious: true, errorFallback: 'Failed to load assets.' },
   )
   const lookups = useResource(
-    () => Promise.all([listSites(), listLocations().catch(() => []), listCategories(), listOrgUsers().catch(() => []), getOrg().catch(() => null)])
-      .then(([sites, locations, categories, operators, org]) => ({ sites, locations, categories, operators, orgDepreciation: org?.settings?.depreciation || null })),
-    [], { initial: { sites: [], locations: [], categories: [], operators: [], orgDepreciation: null }, errorFallback: 'Failed to load assets.' },
+    () => Promise.all([listSites(), listLocations().catch(() => []), listCategories(), listOrgUsers().catch(() => []), getOrg().catch(() => null), listDisciplines().catch(() => [])])
+      .then(([sites, locations, categories, operators, org, disciplines]) => ({ sites, locations, categories, operators, disciplines, orgDepreciation: org?.settings?.depreciation || null })),
+    [], { initial: { sites: [], locations: [], categories: [], operators: [], disciplines: [], orgDepreciation: null }, errorFallback: 'Failed to load assets.' },
   )
   const assets = list.data
-  const { sites, locations, categories, operators, orgDepreciation } = lookups.data
+  const { sites, locations, categories, operators, disciplines, orgDepreciation } = lookups.data
   const loading = (list.loading && assets.length === 0) || lookups.loading
   const error = list.error || lookups.error
   const load = list.reload
@@ -98,7 +100,7 @@ export default function Assets() {
     if (!deepLinkId || !assets.length) return
     const target = assets.find((a) => a.id === deepLinkId)
     if (!target) return
-    setHealthFilter(''); setTypeFilter(''); setLocationFilter(''); setSearch('')
+    setHealthFilter(''); setTypeFilter(''); setCategoryFilter(''); setLocationFilter(''); setSearch('')
     setSelected(target)
   }, [deepLinkId, assets])
 
@@ -160,6 +162,7 @@ export default function Assets() {
     if (needsDates && !archivedView && !missingDates(a)) return false
     if (healthFilter && healthBand(a.health_score) !== healthFilter) return false
     if (typeFilter && a.category_id !== typeFilter) return false
+    if (categoryFilter && a.discipline?.id !== categoryFilter) return false
     if (!globalLocationId && locationFilter && a.location?.id !== locationFilter) return false
     if (debouncedSearch) {
       const haystack = [a.name, a.ain, a.specs?.manufacturer, a.specs?.model].filter(Boolean).join(' ').toLowerCase()
@@ -252,9 +255,15 @@ export default function Assets() {
                 style={{ height: 30, width: '100%', padding: '0 10px 0 30px', border: '1px solid var(--n200)', borderRadius: 4, fontSize: 12, background: 'var(--n0)', color: 'var(--n900)', outline: 'none' }}
               />
             </div>
-            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="select" style={{ height: 30, padding: '0 10px', border: '1px solid var(--n200)', borderRadius: 4, fontSize: 12, background: 'var(--n0)', color: 'var(--n700)' }}>
+            {disciplines.length > 0 && (
+              <select value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); setTypeFilter('') }} className="select" aria-label="Category" style={{ height: 30, padding: '0 10px', border: '1px solid var(--n200)', borderRadius: 4, fontSize: 12, background: 'var(--n0)', color: 'var(--n700)' }}>
+                <option value="">All categories</option>
+                {disciplines.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            )}
+            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="select" aria-label="Asset type" style={{ height: 30, padding: '0 10px', border: '1px solid var(--n200)', borderRadius: 4, fontSize: 12, background: 'var(--n0)', color: 'var(--n700)' }}>
               <option value="">All types</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {categories.filter((c) => !categoryFilter || c.discipline_id === categoryFilter).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             {/* Subordinate to the topbar's global location switcher (EPIC-2)
                 — once a global location is active, this per-page picker
@@ -266,8 +275,8 @@ export default function Assets() {
                 {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
             )}
-            {(search || typeFilter || (locationFilter && !globalLocationId)) && (
-              <button onClick={() => { setSearch(''); setTypeFilter(''); setLocationFilter('') }} style={{ height: 30, padding: '0 10px', border: '1px solid var(--n200)', borderRadius: 4, background: 'var(--n0)', fontSize: 12, color: 'var(--n500)', cursor: 'pointer' }}>
+            {(search || typeFilter || categoryFilter || (locationFilter && !globalLocationId)) && (
+              <button onClick={() => { setSearch(''); setTypeFilter(''); setCategoryFilter(''); setLocationFilter('') }} style={{ height: 30, padding: '0 10px', border: '1px solid var(--n200)', borderRadius: 4, background: 'var(--n0)', fontSize: 12, color: 'var(--n500)', cursor: 'pointer' }}>
                 Clear
               </button>
             )}
@@ -325,7 +334,7 @@ export default function Assets() {
                               ref={(el) => { if (el) el.indeterminate = selectedAssets.length > 0 && !allVisibleSelected }} />
                           </th>
                         )}
-                        {['AIN', 'Name & Model', 'Type', 'Location', 'Site', 'Status', 'Health', 'Next Maint.', 'Operator', 'Actions'].map((h) => (
+                        {['AIN', 'Name & Model', 'Category', 'Type', 'Location', 'Site', 'Status', 'Health', 'Next Maint.', 'Operator', 'Actions'].map((h) => (
                           <th key={h} style={{ padding: '9px 14px', textAlign: 'left', fontSize: 10, fontWeight: 600, letterSpacing: '.05em', textTransform: 'uppercase', color: 'var(--n500)', whiteSpace: 'nowrap', borderBottom: 'var(--bdr)' }}>{h}</th>
                         ))}
                       </tr>
@@ -345,6 +354,7 @@ export default function Assets() {
                             <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--n900)' }}>{a.name}</div>
                             {(a.specs?.manufacturer || a.specs?.model) && <div style={{ fontSize: 11, color: 'var(--n500)' }}>{[a.specs?.manufacturer, a.specs?.model].filter(Boolean).join(' / ')}</div>}
                           </td>
+                          <td style={{ padding: '11px 14px', fontSize: 12, color: 'var(--n600)', whiteSpace: 'nowrap' }}>{a.discipline?.name || '—'}</td>
                           <td style={{ padding: '11px 14px', fontSize: 12, color: 'var(--n600)', whiteSpace: 'nowrap' }}>{a.category?.name || '—'}</td>
                           <td style={{ padding: '11px 14px', fontSize: 12, color: 'var(--n700)', whiteSpace: 'nowrap' }}>{a.location?.name || '—'}</td>
                           <td style={{ padding: '11px 14px', fontSize: 12, color: 'var(--n700)', whiteSpace: 'nowrap' }}>{a.site?.name || '—'}</td>
@@ -424,6 +434,7 @@ export default function Assets() {
           sites={sites}
           locations={locations}
           categories={categories}
+          disciplines={disciplines}
           operators={operators}
           allAssets={assets}
           orgDepreciation={orgDepreciation}

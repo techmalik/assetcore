@@ -1,6 +1,6 @@
 import { Where } from '../../http/query.js'
 import { PM_TASK_STATUSES } from '@assetcore/domain'
-import { col, applyFilters, LIMIT_SQL, rows } from '../common.js'
+import { col, applyFilters, LIMIT_SQL, rows, ASSET_FILTERS } from '../common.js'
 import type { Dataset } from '../common.js'
 
 export const pmHistory: Dataset = {
@@ -8,12 +8,12 @@ export const pmHistory: Dataset = {
   label: 'PM history',
   description: 'Preventive maintenance tasks by asset and site, with due and completion dates.',
   cap: 'pm:read',
-  filters: ['location', 'site', 'status', 'date'],
+  filters: ['location', 'site', 'status', 'date', ...ASSET_FILTERS],
   dateLabel: 'Due date',
   statuses: PM_TASK_STATUSES,
   build: async ({ c, f }) => {
     const w = new Where()
-    applyFilters(w, f, { site: 't.site_id', location: 's.location_id', date: 't.due_date', status: 't.status' })
+    applyFilters(w, f, { site: 't.site_id', location: 's.location_id', date: 't.due_date', status: 't.status', asset: 't.asset_id' })
     const data = await rows(c, `
       select t.title, sch.frequency, a.ain as asset_ain, a.name as asset_name, loc.name as location, s.name as site,
         t.status, asg.full_name as assignee, t.due_date, t.completed_at, t.notes, t.created_at

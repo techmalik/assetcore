@@ -8,16 +8,26 @@ import { buildSet } from '../sqlUtil.js'
 
 export const categoriesRouter = Router()
 
-const ALLOWED = ['name', 'code']
+// Shown as Asset Types since 0041. discipline_id is the Category (the unit:
+// Electrical, Mechanical, ...) the type belongs to; see routes/disciplines.ts.
+const ALLOWED = ['name', 'code', 'discipline_id']
+
+const SELECT = `
+  select t.*,
+    case when d.id is null then null else jsonb_build_object('id', d.id, 'name', d.name) end as discipline
+  from public.asset_categories t
+  left join public.asset_disciplines d on d.id = t.discipline_id
+`
 
 const categoryInput = z.object({
   name: z.string().min(1),
   code: z.string().nullable().optional(),
+  discipline_id: z.string().uuid().nullable().optional(),
 })
 
 categoriesRouter.get('/categories', async (req, res) => {
   const rows = await withOrgContext(claimsFromReq(req), (c) =>
-    c.query('select * from public.asset_categories order by name').then((r) => r.rows)
+    c.query(`${SELECT} order by t.name`).then((r) => r.rows)
   )
   res.json(rows)
 })
@@ -25,7 +35,7 @@ categoriesRouter.get('/categories', async (req, res) => {
 categoriesRouter.post('/categories', requireCap('org:manage'), async (req, res) => {
   const parsed = categoryInput.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
-  const { name, code } = parsed.data
+  const { name, code, discipline_id } = parsed.data
 
   const row = await withOrgContext(claimsFromReq(req), async (c) => {
     // Two categories with one name are indistinguishable in every picker, and
@@ -33,10 +43,10 @@ categoriesRouter.post('/categories', requireCap('org:manage'), async (req, res) 
     const dup = await c.query('select 1 from public.asset_categories where lower(btrim(name)) = lower(btrim($1)) limit 1', [name])
     if (dup.rowCount) return null
     const { rows } = await c.query(
-      'insert into public.asset_categories (org_id, name, code) values (current_org_id(), $1, $2) returning *',
-      [name, code ?? null]
+      'insert into public.asset_categories (org_id, name, code, discipline_id) values (current_org_id(), $1, $2, $3) returning id',
+      [name, code ?? null, discipline_id ?? null]
     )
-    const cat = rows[0]
+    const cat = (await c.query(`${SELECT} where t.id = $1`, [rows[0].id])).rows[0]
     await auditFromReq(c, req, { action: 'category.create', entityType: 'asset_category', entityId: cat.id, after: cat })
     return cat
   })
@@ -52,10 +62,10 @@ categoriesRouter.patch('/categories/:id', requireCap('org:manage'), async (req, 
 
   const row = await withOrgContext(claimsFromReq(req), async (c) => {
     const { rows } = await c.query(
-      `update public.asset_categories set ${setSql} where id = $1 returning *`,
+      `update public.asset_categories set ${setSql} where id = $1 returning id`,
       [req.params.id, ...values]
     )
-    const cat = rows[0]
+    const cat = rows[0] ? (await c.query(`${SELECT} where t.id = $1`, [rows[0].id])).rows[0] : null
     if (cat) await auditFromReq(c, req, { action: 'category.update', entityType: 'asset_category', entityId: cat.id, after: parsed.data })
     return cat
   })

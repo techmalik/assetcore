@@ -3,6 +3,7 @@
 export declare const APPROVAL_ENTITY_TYPES: readonly ['work_order', 'defect', 'compliance_licence', 'pm_task', 'inspection', 'maintenance_event']
 export declare const APPROVAL_KINDS: readonly ['wo_closure', 'wo_cost', 'defect_deferral', 'licence_renewal', 'pm_signoff', 'wo_approval', 'inspection_report', 'maintenance_report']
 export declare const ASSET_DEPRECIATION_METHODS: readonly ['none', 'straight_line', 'declining_balance', 'sum_of_years_digits']
+export declare const ASSET_MAINTENANCE_FREQUENCIES: readonly ['monthly', 'quarterly', 'semi_annual', 'annual']
 export declare const ASSET_STATUSES: readonly ['operational', 'maintenance', 'standby', 'offline', 'attention', 'critical', 'inactive']
 export declare const AUDIT_KINDS: readonly ['internal', 'external', 'regulatory', 'certification']
 export declare const AUDIT_OUTCOMES: readonly ['pass', 'pass_with_findings', 'fail', 'not_applicable']

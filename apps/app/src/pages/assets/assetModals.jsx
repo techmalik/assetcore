@@ -4,7 +4,8 @@ import { listPMTasks, updatePMTask, uploadMaintenanceReport } from '../../lib/db
 import { completeMaintenance } from '../../lib/db/maintenanceEvents'
 import { useToast } from '../../lib/ToastContext'
 import { errorText } from '../../lib/errors'
-import { todayISO, addDaysISO } from '../../lib/dates'
+import { todayISO, addDaysISO, addMonthsISO } from '../../lib/dates'
+import { FREQUENCY_MONTHS } from '../../lib/domain'
 import { Field, FormError } from '../../components/form.jsx'
 import Modal from '../../components/Modal.jsx'
 
@@ -16,7 +17,10 @@ export function CompleteMaintenanceModal({ asset, onClose, onCompleted }) {
   const [form, setForm] = useState({
     link: '', // '' | `pm:<id>` | `wo:<id>`
     completed_at: addDaysISO(todayISO(), 0),
-    next_maintenance_at: addDaysISO(todayISO(), 90),
+    // The asset's own frequency when it has one, 90 days otherwise.
+    next_maintenance_at: asset.maintenance_frequency
+      ? addMonthsISO(todayISO(), FREQUENCY_MONTHS[asset.maintenance_frequency])
+      : addDaysISO(todayISO(), 90),
     notes: '',
   })
   const [report, setReport] = useState(null)

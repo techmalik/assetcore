@@ -1,6 +1,6 @@
 import { Where } from '../../http/query.js'
 import { INSPECTION_STATUSES } from '@assetcore/domain'
-import { col, applyFilters, LIMIT_SQL, rows } from '../common.js'
+import { col, applyFilters, LIMIT_SQL, rows, ASSET_FILTERS } from '../common.js'
 import type { Dataset } from '../common.js'
 
 export const inspections: Dataset = {
@@ -8,12 +8,12 @@ export const inspections: Dataset = {
   label: 'Inspections',
   description: 'Inspections with kind, inspector, schedule, condition rating and findings.',
   cap: 'inspection:read',
-  filters: ['location', 'site', 'status', 'date'],
+  filters: ['location', 'site', 'status', 'date', ...ASSET_FILTERS],
   dateLabel: 'Scheduled date',
   statuses: INSPECTION_STATUSES,
   build: async ({ c, f }) => {
     const w = new Where()
-    applyFilters(w, f, { site: 'i.site_id', location: 's.location_id', date: 'i.scheduled_date', status: 'i.status' })
+    applyFilters(w, f, { site: 'i.site_id', location: 's.location_id', date: 'i.scheduled_date', status: 'i.status', asset: 'i.asset_id' })
     const data = await rows(c, `
       select i.title, i.kind, i.status, a.ain as asset_ain, a.name as asset_name, loc.name as location, s.name as site,
         u.full_name as inspector, i.scheduled_date, i.completed_date, i.condition_rating, i.findings, i.notes, i.created_at

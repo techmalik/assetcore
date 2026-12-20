@@ -108,6 +108,16 @@ export const ASSET_DEPRECIATION_METHOD = meta([
   ['sum_of_years_digits', "Sum of years' digits", 'neutral'],
 ])
 
+// What can be picked on an asset as its maintenance frequency (NGML review,
+// note 3), with the months each adds to a date.
+export const MAINTENANCE_FREQUENCY = meta([
+  ['monthly', 'Monthly', 'neutral'],
+  ['quarterly', 'Quarterly', 'neutral'],
+  ['semi_annual', 'Half-yearly', 'neutral'],
+  ['annual', 'Yearly', 'neutral'],
+])
+export const FREQUENCY_MONTHS = { monthly: 1, quarterly: 3, semi_annual: 6, annual: 12 }
+
 /** The tone for a value in a meta map, with a fallback for an unknown value. */
 export function toneOf(map, key, fallback = 'muted') {
   return TONES[map[key]?.tone ?? fallback]

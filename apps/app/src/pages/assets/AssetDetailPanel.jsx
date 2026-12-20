@@ -12,7 +12,7 @@ import { listPMTasks, updatePMTask } from '../../lib/db/pmTasks'
 import { listInspections, updateInspection } from '../../lib/db/inspections'
 import { useCan } from '../../lib/AuthContext.jsx'
 import { healthColor, healthLabel } from '../../lib/health'
-import { ASSET_DEPRECIATION_METHOD, PM_TASK_STATUS, PM_TASK_STATUSES, INSPECTION_STATUS, INSPECTION_STATUSES, PRIORITY, toneOf, labelOf } from '../../lib/domain'
+import { ASSET_DEPRECIATION_METHOD, PM_TASK_STATUS, PM_TASK_STATUSES, INSPECTION_STATUS, INSPECTION_STATUSES, PRIORITY, MAINTENANCE_FREQUENCY, toneOf, labelOf } from '../../lib/domain'
 import { downloadFile } from '../../lib/db/files'
 import { useToast } from '../../lib/ToastContext'
 import { errorText } from '../../lib/errors'
@@ -269,7 +269,9 @@ export function AssetDetailPanel({ asset, canEdit, canWO, canCompleteMaintenance
           <div style={section}>Details</div>
           <div style={{ background: 'var(--n0)', border: 'var(--bdr)', borderRadius: 6, overflow: 'hidden' }}>
             {[
-              ['Category', asset.category?.name || '—'],
+              ['Category', asset.discipline?.name || '—'],
+              ['Asset type', asset.category?.name || '—'],
+              ...(asset.maintenance_frequency ? [['Maintenance', labelOf(MAINTENANCE_FREQUENCY, asset.maintenance_frequency)]] : []),
               ['Location', asset.location?.name || '—'],
               ['Site', asset.site?.name || '—'],
               ['Operator', asset.operator?.full_name || '—'],

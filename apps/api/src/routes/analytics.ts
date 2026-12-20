@@ -11,10 +11,44 @@ export const analyticsRouter = Router()
 // work is not a failure, and counting it as one flatters MTBF badly.
 const FAILURE_TYPES = ['corrective', 'emergency']
 
+// Which part of the register a figure is about (NGML review, note 8): one
+// location, site, Category (asset_disciplines), asset type or asset. Every
+// one is optional and they narrow together.
+const scopeShape = {
+  location_id: z.string().uuid().optional(),
+  site_id: z.string().uuid().optional(),
+  category_id: z.string().uuid().optional(),
+  asset_type_id: z.string().uuid().optional(),
+  asset_id: z.string().uuid().optional(),
+}
+const scopeInput = z.object(scopeShape)
+type Scope = z.infer<typeof scopeInput>
+
+/** The five scope values, in the order woScope() and assetScope() read them. */
+const scopeValues = (q: Scope) => [q.location_id ?? null, q.site_id ?? null, q.category_id ?? null, q.asset_type_id ?? null, q.asset_id ?? null]
+
+/** Narrows work orders aliased `a` to the scope, reading five parameters from $n. */
+const woScope = (a: string, n: number) => `
+  and ($${n}::uuid is null or ${a}.site_id in (select id from public.sites where location_id = $${n}))
+  and ($${n + 1}::uuid is null or ${a}.site_id = $${n + 1})
+  and ($${n + 2}::uuid is null or ${a}.asset_id in (
+        select fa.id from public.assets fa join public.asset_categories ft on ft.id = fa.category_id
+        where ft.discipline_id = $${n + 2}))
+  and ($${n + 3}::uuid is null or ${a}.asset_id in (select fa.id from public.assets fa where fa.category_id = $${n + 3}))
+  and ($${n + 4}::uuid is null or ${a}.asset_id = $${n + 4})`
+
+/** The same for assets aliased `a`. */
+const assetScope = (a: string, n: number) => `
+  and ($${n}::uuid is null or ${a}.site_id in (select id from public.sites where location_id = $${n}))
+  and ($${n + 1}::uuid is null or ${a}.site_id = $${n + 1})
+  and ($${n + 2}::uuid is null or ${a}.category_id in (select id from public.asset_categories where discipline_id = $${n + 2}))
+  and ($${n + 3}::uuid is null or ${a}.category_id = $${n + 3})
+  and ($${n + 4}::uuid is null or ${a}.id = $${n + 4})`
+
 const windowInput = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  asset_id: z.string().uuid().optional(),
+  ...scopeShape,
 })
 
 /** Defaults to the last 90 days — long enough for most fleets to have failed
@@ -44,43 +78,43 @@ analyticsRouter.get('/analytics/kpis', requireCap('report:read'), async (req, re
   const parsed = windowInput.safeParse(req.query)
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
   const w = resolveWindow(parsed.data)
-  const assetId = parsed.data.asset_id ?? null
+  const sv = scopeValues(parsed.data)
 
   const payload = await withOrgContext(claimsFromReq(req), async (c) => {
     const [{ rows: repairs }, { rows: failures }, { rows: backlog }, { rows: assets }] = await Promise.all([
       // Closed failure jobs in the window, for MTTR.
       c.query(
-        `select actual_start, actual_end
-         from public.work_orders
-         where deleted_at is null and status = 'closed'
-           and type = any($1)
-           and (actual_end at time zone 'utc')::date between $2 and $3
-           and ($4::uuid is null or asset_id = $4)`,
-        [FAILURE_TYPES, w.from, w.to, assetId]
+        `select w.actual_start, w.actual_end
+         from public.work_orders w
+         where w.deleted_at is null and w.status = 'closed'
+           and w.type = any($1)
+           and (w.actual_end at time zone 'utc')::date between $2 and $3
+           ${woScope('w', 4)}`,
+        [FAILURE_TYPES, w.from, w.to, ...sv]
       ),
       // Every failure raised in the window, closed or not, plus the downtime
       // they recorded — open failures still count against MTBF.
       c.query(
-        `select count(*)::int as n, coalesce(sum(downtime_hours), 0)::float as downtime
-         from public.work_orders
-         where deleted_at is null and type = any($1)
-           and (created_at at time zone 'utc')::date between $2 and $3
-           and ($4::uuid is null or asset_id = $4)`,
-        [FAILURE_TYPES, w.from, w.to, assetId]
+        `select count(*)::int as n, coalesce(sum(w.downtime_hours), 0)::float as downtime
+         from public.work_orders w
+         where w.deleted_at is null and w.type = any($1)
+           and (w.created_at at time zone 'utc')::date between $2 and $3
+           ${woScope('w', 4)}`,
+        [FAILURE_TYPES, w.from, w.to, ...sv]
       ),
       c.query(
-        `select created_at, priority
-         from public.work_orders
-         where deleted_at is null and status <> 'closed'
-           and ($1::uuid is null or asset_id = $1)`,
-        [assetId]
+        `select w.created_at, w.priority
+         from public.work_orders w
+         where w.deleted_at is null and w.status <> 'closed'
+           ${woScope('w', 1)}`,
+        sv
       ),
       // Only assets that were meant to be running can accrue operating hours.
       c.query(
-        `select count(*)::int as n from public.assets
-         where deleted_at is null and lifecycle_status in ('in_service','under_maintenance')
-           and ($1::uuid is null or id = $1)`,
-        [assetId]
+        `select count(*)::int as n from public.assets a
+         where a.deleted_at is null and a.lifecycle_status in ('in_service','under_maintenance')
+           ${assetScope('a', 1)}`,
+        sv
       ),
     ])
 
@@ -106,6 +140,8 @@ analyticsRouter.get('/analytics/kpis', requireCap('report:read'), async (req, re
 /** Failures and closures per month — the shape behind the trend chart. */
 analyticsRouter.get('/analytics/work-order-trend', requireCap('report:read'), async (req, res) => {
   const months = Math.min(Math.max(Number(req.query.months) || 12, 1), 36)
+  const scoped = scopeInput.safeParse(req.query)
+  if (!scoped.success) return res.status(400).json({ error: 'invalid_request' })
   const rows = await withOrgContext(claimsFromReq(req), (c) =>
     c.query(
       // generate_series gives every month a row, so a quiet month shows as a
@@ -120,15 +156,15 @@ analyticsRouter.get('/analytics/work-order-trend', requireCap('report:read'), as
        select m.month,
          (select count(*)::int from public.work_orders w
            where w.deleted_at is null
-             and date_trunc('month', w.created_at)::date = m.month)                       as raised,
+             and date_trunc('month', w.created_at)::date = m.month ${woScope('w', 3)})   as raised,
          (select count(*)::int from public.work_orders w
            where w.deleted_at is null and w.status = 'closed' and w.actual_end is not null
-             and date_trunc('month', w.actual_end)::date = m.month)                       as closed,
+             and date_trunc('month', w.actual_end)::date = m.month ${woScope('w', 3)})   as closed,
          (select count(*)::int from public.work_orders w
            where w.deleted_at is null and w.type = any($2)
-             and date_trunc('month', w.created_at)::date = m.month)                       as failures
+             and date_trunc('month', w.created_at)::date = m.month ${woScope('w', 3)})   as failures
        from months m order by m.month`,
-      [months, FAILURE_TYPES]
+      [months, FAILURE_TYPES, ...scopeValues(scoped.data)]
     ).then((r) => r.rows)
   )
   res.json(rows)
@@ -136,15 +172,18 @@ analyticsRouter.get('/analytics/work-order-trend', requireCap('report:read'), as
 
 /** The mix charts on the analytics page: work by status, priority and type. */
 analyticsRouter.get('/analytics/work-order-mix', requireCap('report:read'), async (req, res) => {
+  const scoped = scopeInput.safeParse(req.query)
+  if (!scoped.success) return res.status(400).json({ error: 'invalid_request' })
+  const sv = scopeValues(scoped.data)
   const payload = await withOrgContext(claimsFromReq(req), async (c) => {
     const [{ rows: byStatus }, { rows: byPriority }, { rows: byType }] = await Promise.all([
-      c.query(`select status as key, count(*)::int as n from public.work_orders
-               where deleted_at is null and status <> 'closed' group by status order by n desc`),
-      c.query(`select priority as key, count(*)::int as n from public.work_orders
-               where deleted_at is null and status <> 'closed' group by priority order by n desc`),
-      c.query(`select type as key, count(*)::int as n from public.work_orders
-               where deleted_at is null and created_at > now() - interval '365 days'
-               group by type order by n desc`),
+      c.query(`select w.status as key, count(*)::int as n from public.work_orders w
+               where w.deleted_at is null and w.status <> 'closed' ${woScope('w', 1)} group by w.status order by n desc`, sv),
+      c.query(`select w.priority as key, count(*)::int as n from public.work_orders w
+               where w.deleted_at is null and w.status <> 'closed' ${woScope('w', 1)} group by w.priority order by n desc`, sv),
+      c.query(`select w.type as key, count(*)::int as n from public.work_orders w
+               where w.deleted_at is null and w.created_at > now() - interval '365 days' ${woScope('w', 1)}
+               group by w.type order by n desc`, sv),
     ])
     return { by_status: byStatus, by_priority: byPriority, by_type: byType }
   })
@@ -160,6 +199,8 @@ analyticsRouter.get('/analytics/work-order-mix', requireCap('report:read'), asyn
  */
 analyticsRouter.get('/analytics/worst-assets', requireCap('report:read'), async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 8, 50)
+  const scoped = scopeInput.safeParse(req.query)
+  if (!scoped.success) return res.status(400).json({ error: 'invalid_request' })
   const rows = await withOrgContext(claimsFromReq(req), (c) =>
     c.query(
       `select a.id, a.ain, a.name, a.health_score, a.criticality,
@@ -169,12 +210,12 @@ analyticsRouter.get('/analytics/worst-assets', requireCap('report:read'), async 
        from public.assets a
        join public.work_orders w on w.asset_id = a.id and w.deleted_at is null
          and w.created_at > now() - interval '365 days'
-       where a.deleted_at is null
+       where a.deleted_at is null ${assetScope('a', 3)}
        group by a.id, a.ain, a.name, a.health_score, a.criticality
        having count(*) filter (where w.type = any($1)) > 0
        order by failures desc, downtime_hours desc
        limit $2`,
-      [FAILURE_TYPES, limit]
+      [FAILURE_TYPES, limit, ...scopeValues(scoped.data)]
     ).then((r) => r.rows)
   )
   res.json(rows)

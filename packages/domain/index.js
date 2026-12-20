@@ -45,6 +45,9 @@ export const SCHEDULE_DEPRECIATION_METHODS = freeze(['straight_line', 'declining
 // ── Maintenance ──────────────────────────────────────────────────────────────
 export const PM_TASK_STATUSES = freeze(['pending', 'in_progress', 'completed', 'overdue', 'skipped'])
 export const PM_FREQUENCIES = freeze(['daily', 'weekly', 'monthly', 'quarterly', 'semi_annual', 'annual'])
+// What can be picked on an asset as its maintenance frequency (0041): the
+// four NGML asked for. A subset of PM_FREQUENCIES, because it becomes one.
+export const ASSET_MAINTENANCE_FREQUENCIES = freeze(['monthly', 'quarterly', 'semi_annual', 'annual'])
 
 // ── Inspections ──────────────────────────────────────────────────────────────
 export const INSPECTION_KINDS = freeze(['safety', 'condition', 'integrity', 'regulatory', 'environmental'])

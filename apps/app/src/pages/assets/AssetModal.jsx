@@ -3,7 +3,8 @@ import AuthImage from '../../components/AuthImage.jsx'
 import ImageLightbox from '../../components/ImageLightbox.jsx'
 import { createAsset, updateAsset, uploadAssetPhoto, deleteAssetPhoto, uploadAssetDocument, deleteAssetDocument } from '../../lib/db/assets'
 import { useMoney } from '../../lib/money'
-import { ASSET_STATUS, ASSET_DEPRECIATION_METHOD, labelOf } from '../../lib/domain'
+import { ASSET_STATUS, ASSET_DEPRECIATION_METHOD, MAINTENANCE_FREQUENCY, FREQUENCY_MONTHS, labelOf } from '../../lib/domain'
+import { addMonthsISO } from '../../lib/dates'
 import { useToast } from '../../lib/ToastContext'
 import { errorText } from '../../lib/errors'
 import { STATUS_PICKER_KEYS, MAX_PHOTOS } from './assetBits.jsx'
@@ -14,7 +15,7 @@ import Modal from '../../components/Modal.jsx'
 // Picker order: the methods, then opting out.
 const DEPRECIATION_PICKER = ['straight_line', 'declining_balance', 'sum_of_years_digits', 'none']
 
-export function AssetModal({ asset, sites, locations, categories, operators, allAssets = [], orgDepreciation = null, onClose, onSave }) {
+export function AssetModal({ asset, sites, locations, categories, disciplines = [], operators, allAssets = [], orgDepreciation = null, onClose, onSave }) {
   const { symbol } = useMoney()
   const toast = useToast()
   const editing = Boolean(asset)
@@ -26,6 +27,10 @@ export function AssetModal({ asset, sites, locations, categories, operators, all
     ain: asset?.ain || '', name: asset?.name || '',
     location_id: initialSite?.location_id || '',
     site_id: asset?.site_id || '', category_id: asset?.category_id || '',
+    // The Category (unit) is the type's, so it is not stored on the asset: it
+    // narrows the types offered and is seeded from the current type.
+    discipline_id: categories.find((c) => c.id === asset?.category_id)?.discipline_id || '',
+    maintenance_frequency: asset?.maintenance_frequency || '',
     status: asset?.status || 'operational',
     manufacturer: s0.manufacturer || '', model: s0.model || '', serial_number: s0.serial_number || '',
     install_date: asset?.install_date ? String(asset.install_date).slice(0, 10) : (s0.install_date || ''),
@@ -63,6 +68,32 @@ export function AssetModal({ asset, sites, locations, categories, operators, all
     site_id: p.site_id && sites.find((s) => s.id === p.site_id)?.location_id === id ? p.site_id : '',
   }))
   const sitesForLocation = form.location_id ? sites.filter((s) => s.location_id === form.location_id) : []
+  // Picking a Category offers its asset types, plus any type that has no
+  // category yet so nothing set up before the two levels becomes unreachable.
+  const typesForCategory = form.discipline_id
+    ? categories.filter((c) => c.discipline_id === form.discipline_id || !c.discipline_id || c.id === form.category_id)
+    : categories
+  const setCategory = (id) => setForm((p) => {
+    const type = categories.find((c) => c.id === p.category_id)
+    const keep = type && (!id || !type.discipline_id || type.discipline_id === id)
+    return { ...p, discipline_id: id, category_id: keep ? p.category_id : '' }
+  })
+  // Picking a type that belongs to a category fills the category in.
+  const setType = (id) => setForm((p) => ({
+    ...p, category_id: id,
+    discipline_id: categories.find((c) => c.id === id)?.discipline_id || p.discipline_id,
+  }))
+  // A frequency works the next date out from the last one. The date stays
+  // editable: the first service is not always a whole interval away.
+  const nextFrom = (last, frequency) => (last && frequency ? addMonthsISO(last, FREQUENCY_MONTHS[frequency]) : '')
+  const setFrequency = (frequency) => setForm((p) => ({
+    ...p, maintenance_frequency: frequency,
+    next_maintenance_at: nextFrom(p.last_maintenance_at, frequency) || p.next_maintenance_at,
+  }))
+  const setLastMaintenance = (date) => setForm((p) => ({
+    ...p, last_maintenance_at: date,
+    next_maintenance_at: nextFrom(date, p.maintenance_frequency) || p.next_maintenance_at,
+  }))
   // Which method is actually in force, so the rate field only appears when it
   // means something.
   const effectiveMethod = form.depreciation_method || orgDepreciation?.method || 'straight_line'
@@ -100,6 +131,7 @@ export function AssetModal({ asset, sites, locations, categories, operators, all
       declining_rate_pct: form.declining_rate_pct === '' ? null : Number(form.declining_rate_pct),
       last_maintenance_at: form.last_maintenance_at || null,
       next_maintenance_at: form.next_maintenance_at || null,
+      maintenance_frequency: form.maintenance_frequency || null,
       lat: form.lat === '' ? null : Number(form.lat),
       lng: form.lng === '' ? null : Number(form.lng),
       specs,
@@ -206,10 +238,18 @@ export function AssetModal({ asset, sites, locations, categories, operators, all
           <Field label="AIN" required>
             <input {...inputProps} style={{ width: '100%', fontFamily: 'var(--ff-m)' }} value={form.ain} onChange={(e) => set('ain', e.target.value)} placeholder="e.g. NGML-MTR-0042" />
           </Field>
+          {disciplines.length > 0 && (
+            <Field label="Category" hint="The unit that looks after it.">
+              <select {...inputProps} value={form.discipline_id} onChange={(e) => setCategory(e.target.value)}>
+                <option value="">All categories</option>
+                {disciplines.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </Field>
+          )}
           <Field label="Asset type" required>
-            <select {...inputProps} value={form.category_id} onChange={(e) => set('category_id', e.target.value)}>
-              <option value="">Select type…</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <select {...inputProps} value={form.category_id} onChange={(e) => setType(e.target.value)}>
+              <option value="">{form.discipline_id && typesForCategory.length === 0 ? 'No types in this category' : 'Select type…'}</option>
+              {typesForCategory.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
           <Field label="Location" required>
@@ -258,8 +298,16 @@ export function AssetModal({ asset, sites, locations, categories, operators, all
               {operators.map((u) => <option key={u.id} value={u.id}>{u.full_name || u.email}</option>)}
             </select>
           </Field>
+          <Field label="Maintenance frequency" full hint={form.maintenance_frequency
+            ? 'Sets the next date from the last one, and keeps a recurring schedule for this asset under Maintenance.'
+            : 'Pick one to have the next date worked out and a recurring schedule kept for this asset.'}>
+            <select {...inputProps} value={form.maintenance_frequency} onChange={(e) => setFrequency(e.target.value)}>
+              <option value="">No set frequency</option>
+              {Object.values(MAINTENANCE_FREQUENCY).map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+            </select>
+          </Field>
           <Field label="Last maintenance date" required>
-            <input {...inputProps} type="date" value={form.last_maintenance_at} onChange={(e) => set('last_maintenance_at', e.target.value)} />
+            <input {...inputProps} type="date" value={form.last_maintenance_at} onChange={(e) => setLastMaintenance(e.target.value)} />
           </Field>
           <Field label="Next maintenance date" required>
             <input {...inputProps} type="date" value={form.next_maintenance_at} onChange={(e) => set('next_maintenance_at', e.target.value)} />

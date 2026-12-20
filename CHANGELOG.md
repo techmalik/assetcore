@@ -5,6 +5,25 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Categories and Asset Types.** What was called a category (Valve,
+  Compressor) is now an **Asset Type**, and each type belongs to a **Category**:
+  the unit that looks after it. Every organisation starts with Electrical,
+  Mechanical, Instruments, Civil, Safety and Audit. Add Asset asks for the
+  Category first and then offers its types. Admin has a **Categories** tab and
+  an **Asset Types** tab, and the assets list has a Category column and filter.
+- **Import: `asset_type` and `category` columns.** The template now has both.
+  A file made before this, whose `category` column holds types, still imports.
+  A category the organisation does not have is an error on that row; categories
+  are added under Admin, not created by a file.
+- **Maintenance frequency on an asset.** Add Asset has Monthly, Quarterly,
+  Half-yearly and Yearly. Picking one works the next maintenance date out from
+  the last, and keeps a recurring schedule for the asset under Maintenance, so
+  tasks and reminders follow without setting one up by hand. Changing the
+  frequency changes that schedule; clearing it pauses it.
+- **Reports by category, asset type and equipment.** Every export that is about
+  assets can be narrowed by Category, Asset Type and one asset, on top of
+  location, site, status and dates. Analytics has the same five filters.
+
 - **Work orders move by themselves: Open, WIP, Closed.** A raised job now reads
   **Open** (was New) and one being worked on reads **WIP** (was In Progress).
   Ticking the first checklist step moves an Open or Assigned job to WIP, and

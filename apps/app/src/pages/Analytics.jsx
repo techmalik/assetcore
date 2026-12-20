@@ -10,6 +10,7 @@ import { errorText } from '../lib/errors'
 import { WO_STATUS, PRIORITY, WO_TYPE, toneOf, labelOf } from '../lib/domain'
 import { todayISO, addDaysISO } from '../lib/dates'
 import PageShell from '../components/PageShell.jsx'
+import ScopeFilters, { EMPTY_SCOPE, useScopeLookups } from '../components/ScopeFilters.jsx'
 
 const MONTH_LABEL = (iso) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })
@@ -70,6 +71,9 @@ export default function Analytics() {
 
   const [tab, setTab] = useState('performance')
   const [days, setDays] = useState('90')
+  // Which part of the register the figures are about: all of it by default.
+  const [scope, setScope] = useState(EMPTY_SCOPE)
+  const lookups = useScopeLookups()
   const [kpis, setKpis] = useState(null)
   const [trend, setTrend] = useState([])
   const [mix, setMix] = useState(null)
@@ -85,8 +89,8 @@ export default function Analytics() {
     try {
       const { from, to } = windowFrom(days)
       const [k, t, m, w, mp] = await Promise.all([
-        getKpis({ from, to }), getWorkOrderTrend(12), getWorkOrderMix(),
-        getWorstAssets(8), getAssetMap(),
+        getKpis({ from, to, ...scope }), getWorkOrderTrend(12, scope), getWorkOrderMix(scope),
+        getWorstAssets(8, scope), getAssetMap(),
       ])
       setKpis(k); setTrend(t); setMix(m); setWorst(w); setMap(mp)
     } catch (ex) {
@@ -94,7 +98,7 @@ export default function Analytics() {
     } finally {
       setLoading(false)
     }
-  }, [days])
+  }, [days, scope])
 
   useEffect(() => { load() }, [load])
 
@@ -120,6 +124,11 @@ export default function Analytics() {
                 </select>
               )}
             </div>
+            {tab === 'performance' && (
+              <div style={{ marginBottom: 12 }}>
+                <ScopeFilters value={scope} onChange={setScope} lookups={lookups} />
+              </div>
+            )}
             <div className="tab-strip" style={{ display: 'flex' }}>
               {[{ k: 'performance', l: 'Performance' }, { k: 'map', l: 'Map' }].map((t) => (
                 <button key={t.k} className={`tab-btn${tab === t.k ? ' active' : ''}`} onClick={() => setTab(t.k)}>{t.l}</button>

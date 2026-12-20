@@ -170,7 +170,8 @@ export default function Scan() {
                     {asset.site && <span className="badge badge-n">{asset.site.name}</span>}
                   </div>
                 </div>
-                <InfoRow label="Category" value={asset.category?.name} />
+                <InfoRow label="Category" value={asset.discipline?.name} />
+                <InfoRow label="Asset type" value={asset.category?.name} />
                 {/* The asset form and the CSV importer both write these three
                     into specs, while the assets table also carries real
                     columns for them that nothing populates. Reading only the

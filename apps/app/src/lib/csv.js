@@ -8,7 +8,7 @@ import { saveBlob } from './apiClient'
 // dates by recompute_asset_health_for(), so an imported value would be
 // overwritten on the very next write. Importers who supplied one were being
 // quietly ignored.
-export const CSV_HEADERS = ['ain', 'name', 'category', 'location', 'site', 'parent_ain', 'status', 'criticality', 'lifecycle_status', 'manufacturer', 'model', 'serial_number', 'supplier', 'install_date', 'purchase_date', 'warranty_expiry', 'runtime_hours', 'value', 'last_maintenance_date', 'next_maintenance_date', 'tags', 'lat', 'lng', 'notes']
+export const CSV_HEADERS = ['ain', 'name', 'category', 'asset_type', 'location', 'site', 'parent_ain', 'status', 'criticality', 'lifecycle_status', 'manufacturer', 'model', 'serial_number', 'supplier', 'install_date', 'purchase_date', 'warranty_expiry', 'runtime_hours', 'value', 'last_maintenance_date', 'next_maintenance_date', 'tags', 'lat', 'lng', 'notes']
 
 export function csvCell(v) {
   const s = String(v ?? '')
@@ -27,7 +27,7 @@ export function downloadTemplate(currency = 'NGN') {
   // between value and last_maintenance_date was health_score, dropped from
   // CSV_HEADERS above and left behind here — it shifted every date, the
   // tags and both coordinates one column left in the file we hand people.
-  const example = ['AST-001', 'Compressor Unit X-5', 'Compressor', 'Lagos', 'Lagos DS-04', '', 'operational', 'high', 'in_service', 'GE', 'GCF-700', 'SN-001', 'GE Oil & Gas Nigeria', '2023-01-15', '2022-11-01', '2026-01-15', '18240', '5000000', '2025-06-01', '2025-12-01', 'offshore,export-line', '6.45', '3.4', '']
+  const example = ['AST-001', 'Compressor Unit X-5', 'Mechanical', 'Compressor', 'Lagos', 'Lagos DS-04', '', 'operational', 'high', 'in_service', 'GE', 'GCF-700', 'SN-001', 'GE Oil & Gas Nigeria', '2023-01-15', '2022-11-01', '2026-01-15', '18240', '5000000', '2025-06-01', '2025-12-01', 'offshore,export-line', '6.45', '3.4', '']
   if (example.length !== CSV_HEADERS.length) throw new Error('asset import template: example row does not match its headers')
   const csv = CSV_HEADERS.map((h) => csvCell(templateHeader(h, currency))).join(',') + '\n' + example.map(csvCell).join(',') + '\n'
   saveBlob(new Blob([csv], { type: 'text/csv' }), 'asset-import-template.csv')

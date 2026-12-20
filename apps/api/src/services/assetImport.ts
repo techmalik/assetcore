@@ -115,7 +115,19 @@ export async function importAssets(
 }
 
 async function run(c: PoolClient, rows: Array<Record<string, string>>, actor: Actor, opts: ImportOptions): Promise<ImportOutcome> {
-  const { rows: cats } = await c.query('select id, name, code from public.asset_categories where org_id = current_org_id()')
+  const { rows: cats } = await c.query('select id, name, code, discipline_id from public.asset_categories where org_id = current_org_id()')
+  const { rows: disciplines } = await c.query('select id, name, code from public.asset_disciplines where org_id = current_org_id()')
+  // Categories as the app shows them (asset_disciplines). `category` in a row
+  // is the asset type; see HEADER_ALIASES in assetImportRows.ts.
+  const disciplineByKey = new Map<string, { id: string; name: string }>()
+  for (const d of disciplines) for (const k of [d.name, d.code]) if (k) disciplineByKey.set(lc(String(k)), d)
+  const disciplineOfType = new Map<string, string | null>(cats.map((t: { id: string; discipline_id: string | null }) => [t.id, t.discipline_id]))
+  // A file from before the two levels has one column, headed `category`, that
+  // holds types. A value there that is not one of the org's Categories, on a
+  // row with no type of its own, is read as the type it always was.
+  for (const r of rows) {
+    if (r.discipline && !r.category && !disciplineByKey.has(lc(r.discipline))) { r.category = r.discipline; r.discipline = '' }
+  }
   const { rows: sites } = await c.query('select id, name, code, location_id from public.sites where deleted_at is null')
   const { rows: locs } = await c.query('select id, name, code from public.locations where deleted_at is null')
   const catByKey = new Map<string, string>()
@@ -252,7 +264,23 @@ async function run(c: PoolClient, rows: Array<Record<string, string>>, actor: Ac
     }
 
     const categoryId = r.category ? catByKey.get(lc(r.category)) ?? null : null
-    if (r.category && !categoryId) { fail(`unknown category "${r.category}"`); continue }
+    if (r.category && !categoryId) { fail(`unknown asset type "${r.category}"`); continue }
+    const discipline = r.discipline ? disciplineByKey.get(lc(r.discipline)) ?? null : null
+    if (r.discipline && !discipline) { fail(`unknown category "${r.discipline}"`); continue }
+    // The Category belongs to the type. A type that has none yet takes the
+    // row's; one that already has another keeps it, and the row says so.
+    let disciplineNote: string | null = null
+    if (discipline && categoryId) {
+      const current = disciplineOfType.get(categoryId) ?? null
+      if (!current) {
+        await c.query('update public.asset_categories set discipline_id = $2 where id = $1 and discipline_id is null', [categoryId, discipline.id])
+        disciplineOfType.set(categoryId, discipline.id)
+      } else if (current !== discipline.id) {
+        disciplineNote = `Asset type "${r.category}" already belongs to another category, so "${discipline.name}" was not applied`
+      }
+    } else if (discipline && !categoryId) {
+      disciplineNote = `Category "${discipline.name}" was not applied: a category is set through the asset type, and this row has none`
+    }
     if (r.location && !locByKey.has(lc(r.location))) { fail(`unknown location "${r.location}"`); continue }
     const siteId = r.site ? findSite(r.site, r.location ?? '') : null
     if (r.site && !siteId) { fail(`unknown site "${r.site}"`); continue }
@@ -341,7 +369,8 @@ async function run(c: PoolClient, rows: Array<Record<string, string>>, actor: Ac
         await recomputeDerived(c, ins[0].id, actor.userId)
         await writeAuditLog(c, { orgId: actor.orgId, actorId: actor.userId, ip: actor.ip ?? null, action: 'asset.import', entityType: 'asset', entityId: ins[0].id })
         const noDates = !dates.last_maintenance_date || !dates.next_maintenance_date
-        out.push({ row, ain, status: 'created', ...(noDates ? { note: 'No maintenance dates — add them on the asset to schedule its servicing' } : {}) })
+        const note = [noDates ? 'No maintenance dates — add them on the asset to schedule its servicing' : '', disciplineNote ?? ''].filter(Boolean).join('. ')
+        out.push({ row, ain, status: 'created', ...(note ? { note } : {}) })
       } else {
         const renamedNote = renamed ? `Renamed from ${from}` : ''
         const { rows: cur } = await c.query('select id, deleted_at from public.assets where org_id = current_org_id() and ain = $1', [ain])

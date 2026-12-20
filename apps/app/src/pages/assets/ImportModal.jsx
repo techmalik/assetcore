@@ -29,7 +29,8 @@ const REMEDIES = [
   [/archived asset/, 'Archived asset', 'Restore the asset from the archive first, or give this row a different AIN.'],
   [/needs permission to edit/, 'No permission to edit', 'Ask someone who can edit assets to import this file.'],
   [/^AIN and name are required/, 'Missing AIN or name', 'Fill in the AIN and the name on these rows, then upload again.'],
-  [/^unknown category/, 'Category not set up', 'Correct the spelling in the file, or add the category under Admin, Asset Categories, then upload again.'],
+  [/^unknown asset type/, 'Asset type not set up', 'Correct the spelling in the file, or add the type under Admin, Asset Types, then upload again.'],
+  [/^unknown category/, 'Category not set up', 'Correct the spelling in the file, or add the category under Admin, Categories, then upload again.'],
   [/^unknown location/, 'Location not set up', 'Correct the spelling in the file, or add the location under Admin, Locations, then upload again.'],
   [/^unknown site/, 'Site not set up', 'Correct the spelling in the file, or add the site under Admin, Sites, then upload again.'],
   [/^parent_ain/, 'Parent asset not found', 'Put the parent asset on a row above its children, or correct the parent AIN, then upload again.'],
@@ -224,7 +225,8 @@ export function ImportModal({ onClose, onDone }) {
           <ul style={{ fontSize: 12, color: 'var(--n500)', margin: '0 0 14px 18px', lineHeight: 1.7 }}>
             <li>Each row needs an <strong>AIN</strong> (the asset tag) and a <strong>name</strong>. An AIN already in the register is skipped unless you choose to update it.</li>
             <li>To give an asset a new AIN, add an <strong>old_ain</strong> column with the AIN it has now. Rows that repeat an AIN can be given the next free numbers for you.</li>
-            <li>Category, location and site are matched by name or code. Any that do not exist yet are listed before anything is saved, and can be created for you.</li>
+            <li>Asset type, location and site are matched by name or code. Any that do not exist yet are listed before anything is saved, and can be created for you.</li>
+            <li>A <strong>category</strong> column (Electrical, Mechanical…) sets the category of the row&apos;s asset type. Categories themselves are added under Admin, Categories.</li>
             <li>Dates can be written as 2026-03-31 or 31/03/2026, or left as Excel dates.</li>
             <li>Maintenance dates are optional. Add them to have the asset’s servicing tracked from day one.</li>
           </ul>
@@ -266,7 +268,7 @@ export function ImportModal({ onClose, onDone }) {
                   <strong>This file uses names that are not set up yet.</strong>
                   {missing.locations.length > 0 && <div>Locations: {missing.locations.join(', ')}</div>}
                   {missing.sites.length > 0 && <div>Sites: {missing.sites.map(siteLabel).join(', ')}</div>}
-                  {missing.categories.length > 0 && <div>Categories: {missing.categories.join(', ')}</div>}
+                  {missing.categories.length > 0 && <div>Asset types: {missing.categories.join(', ')}</div>}
                   {!mayCreate && <div style={{ marginTop: 4 }}>Rows using them cannot be imported. Your account is limited to certain sites, so it cannot add these: ask an administrator to add them under Admin, then upload the file again.</div>}
                   {mayCreate && <div style={{ marginTop: 4 }}>Rows using them will not be imported unless you tick the box below.</div>}
                 </>
@@ -275,7 +277,7 @@ export function ImportModal({ onClose, onDone }) {
                   <strong>Importing will also set up the names this file uses that do not exist yet:</strong>
                   {names.locations.length > 0 && <div>{plural(names.locations.length, 'location')}: {names.locations.join(', ')}</div>}
                   {names.sites.length > 0 && <div>{plural(names.sites.length, 'site')}: {names.sites.map(siteLabel).join(', ')}</div>}
-                  {names.categories.length > 0 && <div>{plural(names.categories.length, 'category', 'categories')}: {names.categories.join(', ')}</div>}
+                  {names.categories.length > 0 && <div>{plural(names.categories.length, 'asset type', 'asset types')}: {names.categories.join(', ')}</div>}
                 </>
               )}
               {mayCreate && (

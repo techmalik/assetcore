@@ -10,8 +10,8 @@ import { auditFromReq } from '../../audit.js'
 import { refreshAssetHealth, previewAssetHealth } from '../../healthService.js'
 import { buildSet, buildInsert } from '../../sqlUtil.js'
 import { isSiteShutdown, SITE_SHUTDOWN_ERROR } from '../../siteShutdown.js'
-import { ASSET_STATUSES, ASSET_DEPRECIATION_METHODS, LIFECYCLE_STATUSES, CRITICALITIES } from '@assetcore/domain'
-import { ASSET_SELECT, recomputeDerived, maintenanceDatesOrdered } from '../../services/assets.js'
+import { ASSET_STATUSES, ASSET_DEPRECIATION_METHODS, LIFECYCLE_STATUSES, CRITICALITIES, ASSET_MAINTENANCE_FREQUENCIES } from '@assetcore/domain'
+import { ASSET_SELECT, recomputeDerived, maintenanceDatesOrdered, syncAssetSchedule } from '../../services/assets.js'
 import { importAssets, importSummary } from '../../services/assetImport.js'
 import { giveCreatorAccess } from '../../auth/membership.js'
 import { readWorkbookRows, SpreadsheetError } from '../../services/assetImportRows.js'
@@ -46,7 +46,7 @@ export const coreRouter = Router()
 const ALLOWED = [
   'site_id', 'ain', 'name', 'category_id', 'status', 'lat', 'lng',
   'specs', 'purchase_value_cents', 'parent_asset_id',
-  'assigned_operator_id', 'last_maintenance_at', 'next_maintenance_at',
+  'assigned_operator_id', 'last_maintenance_at', 'next_maintenance_at', 'maintenance_frequency',
   'purchase_date', 'install_date',
   'depreciation_method', 'useful_life_years', 'salvage_value_cents', 'declining_rate_pct',
   // Nameplate and lifecycle (0021). lifecycle_status is where the asset is in
@@ -102,6 +102,9 @@ const assetInput = z.object({
   // this window (healthService.ts), and maintenance completion moves it on.
   last_maintenance_at: z.string().min(1),
   next_maintenance_at: z.string().min(1),
+  // How often it is maintained (0041). Keeps a recurring schedule in step:
+  // see syncAssetSchedule. null means no set frequency.
+  maintenance_frequency: z.enum(ASSET_MAINTENANCE_FREQUENCIES).nullable().optional(),
 // strict() so a body still carrying a derived field — health_score, nbv_cents,
 // accumulated_depreciation_cents — is rejected outright rather than silently
 // stripped. An old client that thinks it can set health should be told it
@@ -292,6 +295,7 @@ coreRouter.post('/assets', requireCap('asset:create'), async (req, res) => {
     // whose next service is overdue shouldn't stay silently at null health
     // until 01:00 tomorrow.
     await recomputeDerived(c, assetId, req.claims!.sub)
+    if (input.maintenance_frequency) await syncAssetSchedule(c, assetId)
     const { rows: full } = await c.query(`${ASSET_SELECT} where a.id = $1`, [assetId])
     const asset = full[0]
     await auditFromReq(c, req, { action: 'asset.create', entityType: 'asset', entityId: asset.id, after: asset })
@@ -406,6 +410,9 @@ coreRouter.patch('/assets/:id', requireCap('asset:update'), async (req, res) => 
     if (touchesDepreciation) {
       await c.query('select public.recompute_asset_depreciation_for($1)', [req.params.id])
     }
+    if ('maintenance_frequency' in input || 'next_maintenance_at' in input || 'site_id' in input || 'name' in input) {
+      await syncAssetSchedule(c, req.params.id as string, { dateChanged: 'next_maintenance_at' in input })
+    }
     const { rows: full } = await c.query(`${ASSET_SELECT} where a.id = $1`, [req.params.id])
     const asset = full[0]
     await auditFromReq(c, req, { action: 'asset.update', entityType: 'asset', entityId: asset.id, after: input })
@@ -464,6 +471,13 @@ async function purgeArchived(c: PoolClient, req: Request, ids: string[]) {
   const files: string[] = []
   let deleted = 0
   for (const a of candidates) {
+    // The schedule the asset's own frequency made is part of the asset, not
+    // work planned on it, so it goes too unless it ever produced a task.
+    await c.query(
+      `delete from public.pm_schedules s where s.asset_id = $1 and s.from_asset
+         and not exists (select 1 from public.pm_tasks t where t.schedule_id = s.id)`,
+      [a.id]
+    )
     const reasons: string[] = []
     for (const [table, label] of PURGE_BLOCKERS) {
       const { rows } = await c.query(`select 1 from public.${table} where asset_id = $1 limit 1`, [a.id])

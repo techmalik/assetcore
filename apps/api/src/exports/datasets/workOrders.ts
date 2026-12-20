@@ -1,6 +1,6 @@
 import { Where } from '../../http/query.js'
 import { WO_STATUSES } from '@assetcore/domain'
-import { col, applyFilters, LIMIT_SQL, rows } from '../common.js'
+import { col, applyFilters, LIMIT_SQL, rows, ASSET_FILTERS } from '../common.js'
 import type { Dataset } from '../common.js'
 
 export const workOrders: Dataset = {
@@ -8,13 +8,13 @@ export const workOrders: Dataset = {
   label: 'Work orders',
   description: 'Jobs with asset, assignee, schedule, hours, cost and close-out notes.',
   cap: 'wo:read',
-  filters: ['location', 'site', 'status', 'date'],
+  filters: ['location', 'site', 'status', 'date', ...ASSET_FILTERS],
   dateLabel: 'Raised',
   statuses: WO_STATUSES,
   build: async ({ c, f }) => {
     const w = new Where()
     w.add('w.deleted_at is null')
-    applyFilters(w, f, { site: 'w.site_id', location: 's.location_id', date: 'w.created_at', status: 'w.status' })
+    applyFilters(w, f, { site: 'w.site_id', location: 's.location_id', date: 'w.created_at', status: 'w.status', asset: 'w.asset_id' })
     const data = await rows(c, `
       select w.ref, w.title, w.type, w.status, w.priority, loc.name as location, s.name as site,
         a.ain as asset_ain, a.name as asset_name, asg.full_name as assignee, cr.full_name as created_by,

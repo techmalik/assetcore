@@ -8,6 +8,7 @@ import PageShell from '../../components/PageShell.jsx'
 const SitesTab = lazy(() => import('./SitesTab.jsx'))
 const LocationsTab = lazy(() => import('./LocationsTab.jsx'))
 const CategoriesTab = lazy(() => import('./CategoriesTab.jsx'))
+const DisciplinesTab = lazy(() => import('./DisciplinesTab.jsx'))
 const UsersTab = lazy(() => import('./UsersTab.jsx'))
 const AuditTab = lazy(() => import('./AuditTab.jsx'))
 const ConfigTab = lazy(() => import('./ConfigTab.jsx'))
@@ -20,7 +21,10 @@ const EscalationsTab = lazy(() => import('./EscalationsTab.jsx'))
 const TABS = [
   { k: 'locations', label: 'Locations', cap: 'org:manage' },
   { k: 'sites', label: 'Sites', cap: 'org:manage' },
-  { k: 'categories', label: 'Asset Categories', cap: 'org:manage' },
+  // 'disciplines' is what the screen calls Categories; 'categories' is the
+  // older tab, now Asset Types (NGML review, note 13).
+  { k: 'disciplines', label: 'Categories', cap: 'org:manage' },
+  { k: 'categories', label: 'Asset Types', cap: 'org:manage' },
   { k: 'users', label: 'Users & Roles', cap: 'user:manage' },
   { k: 'config', label: 'Configuration', cap: 'org:manage' },
   { k: 'escalations', label: 'Escalations', cap: 'escalation:read' },
@@ -58,6 +62,7 @@ export default function Admin() {
           <div style={{flex:1,overflow:'hidden',display:'flex',flexDirection:'column'}}>
             <Suspense fallback={<div style={{padding:48,textAlign:'center',color:'var(--n400)',fontSize:13}}>Loading…</div>}>
             {tab === 'locations' && <LocationsTab />}
+            {tab === 'disciplines' && <DisciplinesTab />}
             {tab === 'sites' && <SitesTab />}
             {tab === 'categories' && <CategoriesTab />}
             {tab === 'users' && <UsersTab />}

@@ -1,5 +1,5 @@
 import { Where } from '../../http/query.js'
-import { col, applyFilters, LIMIT_SQL, rows } from '../common.js'
+import { col, applyFilters, LIMIT_SQL, rows, ASSET_FILTERS } from '../common.js'
 import type { Dataset } from '../common.js'
 
 export const maintenanceEvents: Dataset = {
@@ -7,11 +7,11 @@ export const maintenanceEvents: Dataset = {
   label: 'Maintenance completions',
   description: 'Every recorded maintenance completion, what closed it, who did it and the next due date.',
   cap: 'pm:read',
-  filters: ['location', 'site', 'date'],
+  filters: ['location', 'site', 'date', ...ASSET_FILTERS],
   dateLabel: 'Completed on',
   build: async ({ c, f }) => {
     const w = new Where()
-    applyFilters(w, f, { site: 'e.site_id', location: 's.location_id', date: 'e.completed_at' })
+    applyFilters(w, f, { site: 'e.site_id', location: 's.location_id', date: 'e.completed_at', asset: 'e.asset_id' })
     const data = await rows(c, `
       select e.completed_at, a.ain as asset_ain, a.name as asset_name, loc.name as location, s.name as site,
         e.source, t.title as pm_task, wo.ref as work_order_ref, u.full_name as performed_by,

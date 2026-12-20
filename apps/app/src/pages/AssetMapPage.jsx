@@ -92,7 +92,7 @@ export default function AssetMapPage() {
                 {sites.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
               <select style={sel} value={filters.category} onChange={(e) => set('category', e.target.value)}>
-                <option value={ALL}>All categories</option>
+                <option value={ALL}>All asset types</option>
                 {categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
               <select style={sel} value={filters.status} onChange={(e) => set('status', e.target.value)}>

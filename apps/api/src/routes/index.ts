@@ -4,6 +4,7 @@ import { systemRouter } from './system.js'
 import { sitesRouter } from './sites.js'
 import { locationsRouter } from './locations.js'
 import { categoriesRouter } from './categories.js'
+import { disciplinesRouter } from './disciplines.js'
 import { assetsRouter } from './assets/index.js'
 import { workOrdersRouter } from './workOrders/index.js'
 import { pmSchedulesRouter } from './pmSchedules.js'
@@ -63,6 +64,7 @@ apiRouter.use(perPersonLimit)
 apiRouter.use(sitesRouter)
 apiRouter.use(locationsRouter)
 apiRouter.use(categoriesRouter)
+apiRouter.use(disciplinesRouter)
 apiRouter.use(assetsRouter)
 apiRouter.use(workOrdersRouter)
 apiRouter.use(pmSchedulesRouter)

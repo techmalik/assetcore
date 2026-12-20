@@ -4,10 +4,11 @@ import { listMyLocations } from '../lib/db/locations'
 import { listSites } from '../lib/db/sites'
 import { errorText } from '../lib/errors'
 import PageShell from '../components/PageShell.jsx'
+import { useScopeLookups } from '../components/ScopeFilters.jsx'
 
 const humanise = (s) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
 
-const EMPTY = { location_id: '', site_id: '', from: '', to: '', status: '', q: '' }
+const EMPTY = { location_id: '', site_id: '', from: '', to: '', status: '', q: '', category_id: '', asset_type_id: '', asset_id: '' }
 
 const fieldLabel = { display: 'block', marginBottom: 4 }
 const control = { width: '100%', height: 34, fontSize: 13 }
@@ -17,6 +18,8 @@ export default function Export() {
   const [err, setErr] = useState('')
   const [locations, setLocations] = useState([])
   const [sites, setSites] = useState([])
+  // Categories, asset types and assets, for the filters that narrow by them.
+  const lookups = useScopeLookups()
 
   useEffect(() => {
     listExports().then(setDatasets).catch((e) => setErr(errorText(e, 'Could not load what can be exported.')))
@@ -47,7 +50,7 @@ export default function Export() {
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 14, alignItems: 'start' }}>
                 {datasets.map((ds) => (
-                  <ExportCard key={ds.key} dataset={ds} locations={locations} sites={sites} />
+                  <ExportCard key={ds.key} dataset={ds} locations={locations} sites={sites} lookups={lookups} />
                 ))}
               </div>
             )}
@@ -57,7 +60,7 @@ export default function Export() {
   )
 }
 
-function ExportCard({ dataset, locations, sites }) {
+function ExportCard({ dataset, locations, sites, lookups }) {
   const [f, setF] = useState(EMPTY)
   const [busy, setBusy] = useState(null) // 'csv' | 'xlsx' while downloading
   const [err, setErr] = useState('')
@@ -65,6 +68,14 @@ function ExportCard({ dataset, locations, sites }) {
 
   const has = (k) => dataset.filters.includes(k)
   const siteOptions = f.location_id ? sites.filter((s) => s.location_id === f.location_id) : sites
+  // Each picker offers only what the ones before it leave: types of the
+  // chosen category, assets of the chosen place, category and type.
+  const typeOptions = lookups.types.filter((t) => !f.category_id || t.discipline_id === f.category_id)
+  const assetOptions = lookups.assets.filter((a) =>
+    (!f.site_id || a.site_id === f.site_id)
+    && (!f.location_id || a.location?.id === f.location_id)
+    && (!f.asset_type_id || a.category_id === f.asset_type_id)
+    && (!f.category_id || a.discipline?.id === f.category_id))
 
   function set(key, value) {
     setDone('')
@@ -75,6 +86,12 @@ function ExportCard({ dataset, locations, sites }) {
       if (key === 'location_id' && value && prev.site_id && !sites.some((s) => s.id === prev.site_id && s.location_id === value)) {
         next.site_id = ''
       }
+      // The same for a type outside the chosen category, and an asset the
+      // narrower filters no longer include.
+      if (key === 'category_id' && value && prev.asset_type_id && !lookups.types.some((t) => t.id === prev.asset_type_id && t.discipline_id === value)) {
+        next.asset_type_id = ''
+      }
+      if (key !== 'asset_id' && ['location_id', 'site_id', 'category_id', 'asset_type_id'].includes(key)) next.asset_id = ''
       return next
     })
   }
@@ -88,6 +105,9 @@ function ExportCard({ dataset, locations, sites }) {
       if (has('date')) { applied.from = f.from; applied.to = f.to }
       if (has('status')) applied.status = f.status
       if (has('q')) applied.q = f.q
+      if (has('category')) applied.category_id = f.category_id
+      if (has('asset_type')) applied.asset_type_id = f.asset_type_id
+      if (has('asset')) applied.asset_id = f.asset_id
       const r = await downloadExport(dataset.key, format, applied)
       setDone(r.truncated
         ? `Downloaded the first ${r.rowCount.toLocaleString()} rows. Narrow the filters to get the rest.`
@@ -99,7 +119,7 @@ function ExportCard({ dataset, locations, sites }) {
     }
   }
 
-  const anyFilter = has('location') || has('site') || has('date') || has('status') || has('q')
+  const anyFilter = has('location') || has('site') || has('date') || has('status') || has('q') || has('category') || has('asset_type') || has('asset')
 
   return (
     <div style={{ background: 'var(--n0)', border: 'var(--bdr)', borderRadius: 8, boxShadow: 'var(--sh-sm)', padding: 16, display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
@@ -125,6 +145,33 @@ function ExportCard({ dataset, locations, sites }) {
               <select className="input" style={control} value={f.site_id} onChange={(e) => set('site_id', e.target.value)}>
                 <option value="">All sites</option>
                 {siteOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+          )}
+          {has('category') && lookups.categories.length > 0 && (
+            <div>
+              <label className="label" style={fieldLabel}>Category</label>
+              <select className="input" style={control} value={f.category_id} onChange={(e) => set('category_id', e.target.value)}>
+                <option value="">All categories</option>
+                {lookups.categories.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </div>
+          )}
+          {has('asset_type') && (
+            <div>
+              <label className="label" style={fieldLabel}>Asset type</label>
+              <select className="input" style={control} value={f.asset_type_id} onChange={(e) => set('asset_type_id', e.target.value)}>
+                <option value="">All types</option>
+                {typeOptions.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+          )}
+          {has('asset') && (
+            <div>
+              <label className="label" style={fieldLabel}>Equipment</label>
+              <select className="input" style={control} value={f.asset_id} onChange={(e) => set('asset_id', e.target.value)}>
+                <option value="">All assets</option>
+                {assetOptions.map((a) => <option key={a.id} value={a.id}>{a.ain} — {a.name}</option>)}
               </select>
             </div>
           )}

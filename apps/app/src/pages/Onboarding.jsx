@@ -18,7 +18,7 @@ const DEFAULT_CATEGORIES = [
   { name: 'Gas Turbine', code: 'GTU' },
 ]
 
-const STEPS = ['Welcome', 'Locations & Sites', 'Categories']
+const STEPS = ['Welcome', 'Locations & Sites', 'Asset Types']
 
 function StepBar({ step }) {
   return (
@@ -244,8 +244,8 @@ export default function Onboarding() {
           {/* ── Step 2: Categories ──────────────────────────────── */}
           {step === 2 && (
             <div style={{ background: 'var(--n0)', border: '1px solid var(--n200)', borderRadius: 10, padding: 'clamp(16px, 5vw, 40px)' }}>
-              <h2 style={{ fontFamily: 'var(--ff-d)', fontSize: 22, fontWeight: 700, color: 'var(--n950)', marginBottom: 6 }}>Asset categories</h2>
-              <p style={{ fontSize: 14, color: 'var(--n500)', marginBottom: 24 }}>Select the asset types in your operation. You can add custom categories too.</p>
+              <h2 style={{ fontFamily: 'var(--ff-d)', fontSize: 22, fontWeight: 700, color: 'var(--n950)', marginBottom: 6 }}>Asset types</h2>
+              <p style={{ fontSize: 14, color: 'var(--n500)', marginBottom: 24 }}>Select the asset types in your operation. You can add your own too, and group them into categories under Admin.</p>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 8, marginBottom: 24 }}>
                 {DEFAULT_CATEGORIES.map(c => {
