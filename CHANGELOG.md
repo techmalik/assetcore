@@ -5,6 +5,9 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Settings in tabs.** Profile, Password, Organisation, Currency and Licence
+  each have their own tab, instead of cards stacked under two.
+
 - **Setup reminders on the dashboard.** An administrator sees what is left to
   set up: asset types with no Category and sites with no station operator.
   Each line opens the Admin tab that fixes it and can be

@@ -28,7 +28,9 @@ function ErrorBanner({ msg }) {
 }
 
 // ── Profile Tab ───────────────────────────────────────────────────────────────
-function ProfileTab() {
+// One component for two tabs: `part` picks the personal details or the
+// password form.
+function ProfileTab({ part }) {
   const { fullName, initials } = useAuth()
   const [form, setForm] = useState({ full_name: '', phone: '' })
   const [pwForm, setPwForm] = useState({ current: '', next: '', confirm: '' })
@@ -76,6 +78,7 @@ function ProfileTab() {
 
   return (
     <div style={{ maxWidth: 520 }}>
+      {part === 'details' && <>
       {/* Avatar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 28 }}>
         <div style={{ width: 60, height: 60, borderRadius: '50%', background: 'var(--b700)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 600, color: '#fff' }}>{initials}</div>
@@ -104,9 +107,10 @@ function ProfileTab() {
           {saving ? 'Saving…' : 'Save profile'}
         </button>
       </div>
+      </>}
 
       {/* Password */}
-      <div style={{ background: 'var(--n0)', border: 'var(--bdr)', borderRadius: 8, padding: '20px 24px' }}>
+      {part === 'password' && <div style={{ background: 'var(--n0)', border: 'var(--bdr)', borderRadius: 8, padding: '20px 24px' }}>
         <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--n800)', marginBottom: 16 }}>Change password</div>
         <SuccessBanner msg={pwOk} />
         <ErrorBanner msg={pwErr} />
@@ -127,7 +131,7 @@ function ProfileTab() {
         <button onClick={savePassword} disabled={pwSaving || !pwForm.next} className="btn btn-secondary" style={{ marginTop: 16, height: 36, padding: '0 20px', fontSize: 13 }}>
           {pwSaving ? 'Updating…' : 'Change password'}
         </button>
-      </div>
+      </div>}
     </div>
   )
 }
@@ -392,10 +396,6 @@ function OrgTab() {
           </button>
         )}
       </div>
-
-      <CurrencyCard />
-
-      <LicenceCard />
     </div>
   )
 }
@@ -403,6 +403,7 @@ function OrgTab() {
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function Settings() {
   const [tab, setTab] = useState('profile')
+  const narrow = { maxWidth: 520 }
 
   return (
     <PageShell active="settings" breadcrumb="Settings">
@@ -412,14 +413,17 @@ export default function Settings() {
               <h1 style={{ fontFamily: 'var(--ff-d)', fontSize: 22, fontWeight: 700, letterSpacing: '-.3px', color: 'var(--n950)' }}>Settings</h1>
             </div>
             <div className="tab-strip" style={{ display: 'flex' }}>
-              {[{ k: 'profile', l: 'Profile' }, { k: 'org', l: 'Organisation' }].map(t => (
+              {[{ k: 'profile', l: 'Profile' }, { k: 'password', l: 'Password' }, { k: 'org', l: 'Organisation' }, { k: 'currency', l: 'Currency' }, { k: 'licence', l: 'Licence' }].map(t => (
                 <button key={t.k} className={`tab-btn${tab === t.k ? ' active' : ''}`} onClick={() => setTab(t.k)}>{t.l}</button>
               ))}
             </div>
           </div>
           <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-            {tab === 'profile' && <ProfileTab />}
+            {tab === 'profile' && <ProfileTab part="details" />}
+            {tab === 'password' && <ProfileTab part="password" />}
             {tab === 'org' && <OrgTab />}
+            {tab === 'currency' && <div style={narrow}><CurrencyCard /></div>}
+            {tab === 'licence' && <div style={narrow}><LicenceCard /></div>}
           </div>
         </div>
       </PageShell>
