@@ -1,6 +1,6 @@
 /**
  * NGML review, phase 3: approval notices to everyone involved, and inspection
- * and maintenance notices to the station operators and the unit.
+ * and maintenance notices to the station operators and the site's staff.
  */
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
@@ -81,19 +81,18 @@ describe('approval notices reach everyone involved', () => {
   })
 })
 
-describe('station operators and units', () => {
+describe('station operators and site staff', () => {
   async function setup() {
     const owner = await apiAs(USERS.ownerA.email)
     const tag = uniqueSuffix()
     const site = await makeSite(owner, 'Operators')
-    const unit = await owner.post('/api/disciplines').send({ name: `Unit ${tag}` })
-    const type = await owner.post('/api/categories').send({ name: `Meter ${tag}`, discipline_id: unit.body.id })
+    const type = await owner.post('/api/categories').send({ name: `Meter ${tag}` })
     const asset = await owner.post('/api/assets').send({
       ain: `P3-${tag}`, name: `Meter ${tag}`, site_id: site, category_id: type.body.id,
       last_maintenance_at: day(-7), next_maintenance_at: day(350),
     })
     expect(asset.status).toBe(201)
-    return { owner, tag, site, unitId: unit.body.id as string, assetId: asset.body.id as string }
+    return { owner, tag, site, assetId: asset.body.id as string }
   }
   const membershipOf = (owner: Awaited<ReturnType<typeof apiAs>>, userId: string) =>
     owner.get('/api/org/members').then((r) => r.body.find((m: { user_id: string }) => m.user_id === userId))
@@ -110,21 +109,12 @@ describe('station operators and units', () => {
     expect((await viewer.patch(`/api/sites/${site}`).send({ operator_ids: [] })).status).toBe(403)
   })
 
-  it('a member keeps their categories, and they have to exist', async () => {
-    const { owner, unitId } = await setup()
-    const m = await membershipOf(owner, USERS.viewerA.id)
-    const saved = await owner.patch(`/api/org/members/${m.id}/access`).send({ discipline_ids: [unitId] })
-    expect(saved.status).toBe(200)
-    expect((await membershipOf(owner, USERS.viewerA.id)).discipline_ids).toEqual([unitId])
-    expect((await owner.patch(`/api/org/members/${m.id}/access`).send({ discipline_ids: [randomUUID()] })).status).toBe(422)
-    await owner.patch(`/api/org/members/${m.id}/access`).send({ discipline_ids: [] })
-  })
-
-  it('an inspection tells the operator and the unit, and the inspector only once', async () => {
-    const { owner, site, unitId, assetId } = await setup()
+  it('an inspection tells the operator and the site staff, and the inspector only once', async () => {
+    const { owner, site, assetId } = await setup()
     await owner.patch(`/api/sites/${site}`).send({ operator_ids: [USERS.opsManagerA.id, USERS.hseOfficerA1.id] })
     const m = await membershipOf(owner, USERS.viewerA.id)
-    await owner.patch(`/api/org/members/${m.id}/access`).send({ discipline_ids: [unitId] })
+    // The viewer's access is set to this site by name: they are its staff.
+    expect((await owner.patch(`/api/org/members/${m.id}/access`).send({ site_scope: [site] })).status).toBe(200)
     try {
       const ins = await owner.post('/api/inspections').send({
         title: `Walkdown ${uniqueSuffix()}`, site_id: site, asset_id: assetId, scheduled_date: day(20), inspector_id: USERS.hseOfficerA1.id,
@@ -132,7 +122,7 @@ describe('station operators and units', () => {
       expect(ins.status).toBe(201)
       let rows = await notesFor(ins.body.id)
       expect(told(rows, USERS.opsManagerA.id, 'inspection_scheduled')).toHaveLength(1) // operator
-      expect(told(rows, USERS.viewerA.id, 'inspection_scheduled')).toHaveLength(1)     // the unit
+      expect(told(rows, USERS.viewerA.id, 'inspection_scheduled')).toHaveLength(1)     // site staff
       // The inspector is an operator too, and hears "assigned to you" alone.
       expect(told(rows, USERS.hseOfficerA1.id).map((r) => r.kind)).toEqual(['inspection_assigned'])
       expect(told(rows, USERS.ownerA.id)).toHaveLength(0)
@@ -148,7 +138,7 @@ describe('station operators and units', () => {
       await withClient((c) => c.query('select public.notify_inspections_due($1)', [ORG_A]))
       expect(await notesFor(ins.body.id)).toHaveLength(rows.length)
     } finally {
-      await owner.patch(`/api/org/members/${m.id}/access`).send({ discipline_ids: [] })
+      await owner.patch(`/api/org/members/${m.id}/access`).send({ site_scope: null })
     }
   })
 
@@ -173,17 +163,13 @@ describe('station operators and units', () => {
     expect(told(rows, USERS.opsManagerA.id, 'pm_overdue')).toHaveLength(1)
   })
 
-  it("the unit is not told about a site its member cannot see", async () => {
-    const { owner, site, unitId, assetId } = await setup()
-    // fieldTechA1 is limited to another site.
-    const m = await membershipOf(owner, USERS.fieldTechA1.id)
-    await owner.patch(`/api/org/members/${m.id}/access`).send({ discipline_ids: [unitId] })
-    try {
-      const ins = await owner.post('/api/inspections').send({ title: `Elsewhere ${uniqueSuffix()}`, site_id: site, asset_id: assetId, scheduled_date: day(20) })
-      expect(told(await notesFor(ins.body.id), USERS.fieldTechA1.id)).toHaveLength(0)
-    } finally {
-      await owner.patch(`/api/org/members/${m.id}/access`).send({ discipline_ids: [] })
-    }
+  it('staff of another site, and people with access to every site, are not told', async () => {
+    const { owner, site, assetId } = await setup()
+    // fieldTechA1 is staff of SITE_A1; the ops manager can see every site.
+    const ins = await owner.post('/api/inspections').send({ title: `Elsewhere ${uniqueSuffix()}`, site_id: site, asset_id: assetId, scheduled_date: day(20) })
+    const rows = await notesFor(ins.body.id)
+    expect(told(rows, USERS.fieldTechA1.id)).toHaveLength(0)
+    expect(told(rows, USERS.opsManagerA.id)).toHaveLength(0)
   })
 })
 
@@ -205,12 +191,7 @@ describe('setup reminders on the dashboard', () => {
     const after = await owner.get('/api/dashboard/setup')
     expect(count(after.body, 'sites_without_operator')).toBe(count(before.body, 'sites_without_operator') - 1)
 
-    // People: supervisors and officers only. Putting the one officer counted
-    // here in a Category takes one off; the owner, in none, was never counted.
-    const people = count(after.body, 'people_without_category')
-    const fieldCount = await withClient((c) => c.query<{ n: number }>(
-      "select count(*)::int as n from public.memberships where org_id = $1 and status = 'active' and role_key in ('supervisor','officer') and coalesce(cardinality(discipline_ids), 0) = 0", [ORG_A]).then((r) => r.rows[0].n))
-    expect(people).toBe(fieldCount)
+    expect(after.body.some((i: { key: string }) => i.key === 'people_without_category')).toBe(false)
 
     const tech = await apiAs(USERS.fieldTechA1.email)
     expect((await tech.get('/api/dashboard/setup')).body).toEqual([])

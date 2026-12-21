@@ -9,8 +9,7 @@ import { buildSet } from '../sqlUtil.js'
 // Categories, as the app shows them: the unit that looks after an asset
 // (Electrical, Mechanical, Instruments, Civil, Safety, Audit). Stored as
 // asset_disciplines, because asset_categories is the older table that the app
-// now shows as Asset Types (0041). Each asset type belongs to one Category,
-// and a person's units (memberships.discipline_ids, 0042) are these too.
+// now shows as Asset Types (0041). Each asset type belongs to one Category.
 export const disciplinesRouter = Router()
 
 const ALLOWED = ['name', 'code']
@@ -74,7 +73,7 @@ disciplinesRouter.patch('/disciplines/:id', requireCap('org:manage'), async (req
 })
 
 // A hard delete, like an asset type. Its types are kept and simply stop
-// belonging to a Category; people who had it as a unit lose it.
+// belonging to a Category.
 disciplinesRouter.delete('/disciplines/:id', requireCap('org:manage'), async (req, res) => {
   const row = await withOrgContext(claimsFromReq(req), async (c) => {
     const { rows } = await c.query('delete from public.asset_disciplines where id = $1 returning id, name, code', [req.params.id])

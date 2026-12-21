@@ -18,7 +18,7 @@ describe('setup reminders', () => {
   })
 
   it('leaves out a key it does not know and a count of zero', () => {
-    expect(visibleReminders([{ key: 'nonsense', count: 2 }, { key: 'people_without_category', count: 0 }])).toEqual([])
+    expect(visibleReminders([{ key: 'nonsense', count: 2 }, { key: 'sites_without_operator', count: 0 }])).toEqual([])
   })
 
   it('keeps a dismissed reminder away until its count goes up', () => {

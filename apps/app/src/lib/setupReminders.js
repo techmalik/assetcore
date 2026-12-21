@@ -9,7 +9,7 @@ const plural = (n, one, many) => (n === 1 ? one : many)
 const TEXT = {
   types_without_category: (n) => ({
     title: `${n} asset ${plural(n, 'type has', 'types have')} no Category`,
-    body: 'Add Asset offers a type only under its Category, and the unit is told about maintenance through it.',
+    body: 'Add Asset offers a type only under its Category, and reports filter by it.',
     action: 'Assign categories',
     href: '/admin?tab=categories',
   }),
@@ -18,12 +18,6 @@ const TEXT = {
     body: 'Station operators are told when an inspection or maintenance task is raised or goes overdue at their site.',
     action: 'Set operators',
     href: '/admin?tab=sites',
-  }),
-  people_without_category: (n) => ({
-    title: `${n} ${plural(n, 'supervisor or officer is', 'supervisors and officers are')} in no Category`,
-    body: 'People are told about work on their unit\'s assets. Open a person\'s Access to set their Categories.',
-    action: 'Open Users & Roles',
-    href: '/admin?tab=users',
   }),
 }
 

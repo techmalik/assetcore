@@ -6,8 +6,8 @@ first licensed release shipped to a client (NGML).
 ## Unreleased
 
 - **Setup reminders on the dashboard.** An administrator sees what is left to
-  set up: asset types with no Category, sites with no station operator, people
-  in no Category. Each line opens the Admin tab that fixes it and can be
+  set up: asset types with no Category and sites with no station operator.
+  Each line opens the Admin tab that fixes it and can be
   dismissed; a dismissed line comes back only if its count goes up.
 - **A click on a notification opens the record.** It used to take a second
   click on a small Open link.
@@ -32,13 +32,11 @@ first licensed release shipped to a client (NGML).
   the job. Withdrawing a request used to tell nobody. These arrive as
   **Approval progress**, which can be switched off under Notifications,
   Preferences.
-- **Station operators and units.** A site can name one or more **station
-  operators** (Admin, Sites), and a person can belong to one or more
-  **Categories** (Admin, Users & Roles, Access). Both are told when an
-  inspection or a maintenance task is raised, when it goes overdue, and when
-  one is due soon with nobody assigned, alongside whoever it is assigned to.
-  The unit is the Category of the asset's type, and its members are told only
-  about sites they can see.
+- **Station operators and site staff.** A site can name one or more **station
+  operators** (Admin, Sites). They, and the people whose access is set to that
+  site, are told when an inspection or a maintenance task is raised, when it
+  goes overdue, and when one is due soon with nobody assigned, alongside
+  whoever it is assigned to.
 
 - **Categories and Asset Types.** What was called a category (Valve,
   Compressor) is now an **Asset Type**, and each type belongs to a **Category**:

@@ -33,7 +33,7 @@ const OPEN_TO_ANY_MEMBER: Record<string, string> = {
   'GET /dashboard/stats': "every member's home page; each figure is RLS-scoped",
   'GET /dashboard/alerts': "every member's home page; each figure is RLS-scoped",
   'GET /dashboard/recent-work-orders': "every member's home page; RLS-scoped",
-  'GET /dashboard/setup': 'checks org:manage and user:manage in the handler; an empty list for anyone else',
+  'GET /dashboard/setup': 'checks org:manage in the handler; an empty list for anyone else',
   'GET /org': 'org settings every screen reads (currency, name)',
   'GET /org/users': 'people pickers (assignee, approver, risk owner)',
   'PATCH /org': 'owner-only, enforced by the org_update RLS policy; the handler answers 403',
