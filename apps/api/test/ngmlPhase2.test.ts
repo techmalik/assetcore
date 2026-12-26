@@ -102,18 +102,24 @@ describe('maintenance frequency on an asset', () => {
 
   it('keeps one recurring schedule in step with the asset', async () => {
     const { api, tag, site } = await setup()
-    const asset = await api.post('/api/assets').send(newAsset(tag, site, { maintenance_frequency: 'quarterly', next_maintenance_at: '2027-01-01', last_maintenance_at: '2026-10-01' }))
+    // Dates counted from today, well past the week in which a schedule's
+    // first task is raised at once and its next due date moves on. Fixed
+    // dates here passed until the calendar reached that week.
+    const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+    const firstDue = inDays(90)
+    const laterDue = inDays(240)
+    const asset = await api.post('/api/assets').send(newAsset(tag, site, { maintenance_frequency: 'quarterly', next_maintenance_at: firstDue, last_maintenance_at: inDays(-1) }))
     expect(asset.status).toBe(201)
     expect(asset.body.maintenance_frequency).toBe('quarterly')
     let rows = await schedulesOf(asset.body.id)
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ frequency: 'quarterly', next_due: '2027-01-01', active: true, from_asset: true, site_id: site })
+    expect(rows[0]).toMatchObject({ frequency: 'quarterly', next_due: firstDue, active: true, from_asset: true, site_id: site })
 
     // A new frequency changes that schedule; it does not add a second.
-    await api.patch(`/api/assets/${asset.body.id}`).send({ maintenance_frequency: 'annual', next_maintenance_at: '2027-06-01' })
+    await api.patch(`/api/assets/${asset.body.id}`).send({ maintenance_frequency: 'annual', next_maintenance_at: laterDue })
     rows = await schedulesOf(asset.body.id)
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ frequency: 'annual', next_due: '2027-06-01', active: true })
+    expect(rows[0]).toMatchObject({ frequency: 'annual', next_due: laterDue, active: true })
 
     // Clearing it pauses the schedule.
     await api.patch(`/api/assets/${asset.body.id}`).send({ maintenance_frequency: null })
