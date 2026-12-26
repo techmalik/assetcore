@@ -5,6 +5,24 @@ first licensed release shipped to a client (NGML).
 
 ## Unreleased
 
+- **Checklists that match the client's own inspection forms.** A checklist can
+  now have sections, numbered the way a form numbers them (2.1, 2.2), and an
+  item can ask for a reading, such as a measured resistance. A checklist can
+  be answered Yes / No / N/A in place of Pass / Fail / N/A; a No counts as a
+  failed item and can be raised as a defect. Its cautions are shown to the
+  inspector as **Before you start**.
+- **The procedure travels with the checklist.** The work instruction a
+  checklist was taken from (PPE, tools, hazards) is attached to it, Word or
+  PDF, and opened from any inspection raised with it.
+- **The right checklist for the asset.** A checklist names the asset types it
+  is for. Raising an inspection for an asset offers only the checklists for
+  its type, and picks the checklist when there is exactly one.
+- **Import checklists.** Inspections, Checklists, **Import** adds checklists
+  from a checklist file, with their procedure documents when they are picked
+  along with it. A checklist whose name is already in use is left as it is.
+- The Complete Inspection form shows the station and the asset's maker, model
+  and serial number, so they are not typed in again.
+
 - **Settings in tabs.** Profile, Password, Organisation, Currency and Licence
   each have their own tab, instead of cards stacked under two.
 

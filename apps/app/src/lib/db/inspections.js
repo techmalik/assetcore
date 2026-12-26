@@ -29,6 +29,61 @@ export const CHECKLIST_RESULTS = [
   ['pending', 'Not checked'],
 ]
 
+// The words a checklist is answered in (0045). NGML's forms say Yes / No; the
+// stored result is the same either way, so a No is a fail everywhere a fail
+// is counted, and can be raised as a defect.
+export const ANSWER_STYLES = [
+  ['pass_fail', 'Pass / Fail / N/A'],
+  ['yes_no', 'Yes / No / N/A'],
+]
+
+const ANSWER_WORDS = {
+  pass_fail: [['pass', 'Pass'], ['fail', 'Fail'], ['na', 'N/A']],
+  yes_no: [['pass', 'Yes'], ['fail', 'No'], ['na', 'N/A']],
+}
+
+/** The three answers an inspector picks from, in the checklist's own words. */
+export function answerOptions(style) {
+  return ANSWER_WORDS[style] || ANSWER_WORDS.pass_fail
+}
+
+/**
+ * A checklist laid out for reading: section headings and numbered items.
+ *
+ * `items` is a checklist's items or an inspection's checklist_results; an
+ * entry is a sentence or an object with `item` and, optionally, `section`.
+ * Items outside a section are numbered 1, 2, 3. A run of items sharing a
+ * section takes one number between them and is numbered under it (4.1, 4.2),
+ * which is how NGML's own forms number a step made of sub-steps.
+ *
+ * Returns [{ kind: 'section', no, title } | { kind: 'item', no, index, entry }],
+ * where `index` is the entry's place in `items`.
+ */
+export function layoutChecklist(items = []) {
+  const rows = []
+  let top = 0
+  let sub = 0
+  let current = null
+  items.forEach((raw, index) => {
+    const entry = typeof raw === 'string' ? { item: raw } : raw
+    const section = entry.section?.trim() || null
+    if (section) {
+      if (section !== current) {
+        top += 1
+        sub = 0
+        rows.push({ kind: 'section', no: String(top), title: section })
+      }
+      sub += 1
+      rows.push({ kind: 'item', no: `${top}.${sub}`, index, entry })
+    } else {
+      top += 1
+      rows.push({ kind: 'item', no: String(top), index, entry })
+    }
+    current = section
+  })
+  return rows
+}
+
 // 1-5, the outcome a completed inspection owes the condition score. The
 // wording matters: these are read back to whoever has to defend the number.
 export const CONDITION_RATINGS = [
@@ -49,8 +104,10 @@ export async function listInspectionTemplates({ include_inactive = false } = {})
 }
 
 // Checklist management, for whoever holds inspection:update. input is
-// { name, kind, description, items: string[], active }. A name already in use
-// answers 409 duplicate_name.
+// { name, kind, description, items, active, answer_style, asset_category_ids }.
+// An item is a sentence, or { item, section, value_label } when it sits under
+// a section or asks for a reading. A name already in use answers 409
+// duplicate_name.
 export async function createInspectionTemplate(input) {
   return api.post('/inspection-templates', input)
 }
@@ -63,4 +120,16 @@ export async function updateInspectionTemplate(id, patch) {
 // the items.
 export async function deleteInspectionTemplate(id) {
   await api.del(`/inspection-templates/${id}`)
+}
+
+// The procedure document a checklist was taken from. One per checklist;
+// uploading another replaces it. Both answer the checklist as it now stands.
+export async function uploadTemplateProcedure(id, file) {
+  const form = new FormData()
+  form.append('procedure', file)
+  return api.upload(`/inspection-templates/${id}/procedure`, form)
+}
+
+export async function removeTemplateProcedure(id) {
+  return api.del(`/inspection-templates/${id}/procedure`)
 }

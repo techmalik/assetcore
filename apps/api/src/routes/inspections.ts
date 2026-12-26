@@ -1,18 +1,19 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import type { PoolClient } from 'pg'
 import { withOrgContext } from '../db.js'
 import { claimsFromReq } from '../claims.js'
 import { requireCap, hasCap } from '../middleware/rbac.js'
 import { isAssignedTo, requireCapOrAssigned } from '../middleware/assignee.js'
 import { auditFromReq } from '../audit.js'
 import { buildSet, buildInsert } from '../sqlUtil.js'
-import { uploadRoute, DOCUMENT_MIME_TYPES } from '../files.js'
+import { uploadRoute, deleteUploadedFile, DOCUMENT_MIME_TYPES } from '../files.js'
 import { longDate, notifyUsers, notifyRoleHolders } from '../notify.js'
 import { refreshAssetHealth } from '../healthService.js'
 import { isSiteShutdown, SITE_SHUTDOWN_ERROR } from '../siteShutdown.js'
 import { listQuery } from '../http/query.js'
 import { parseOr400 } from '../http/validate.js'
-import { INSPECTION_KINDS, INSPECTION_STATUSES, CHECKLIST_RESULTS, PM_FREQUENCIES } from '@assetcore/domain'
+import { INSPECTION_KINDS, INSPECTION_STATUSES, CHECKLIST_RESULTS, CHECKLIST_ANSWER_STYLES, PM_FREQUENCIES } from '@assetcore/domain'
 
 export const inspectionsRouter = Router()
 
@@ -31,11 +32,16 @@ const ALLOWED = [
 
 const SELECT = `
   select i.*,
-    case when a.id is null then null else jsonb_build_object('ain', a.ain, 'name', a.name) end as asset,
+    case when a.id is null then null else jsonb_build_object('ain', a.ain, 'name', a.name,
+      'manufacturer', a.manufacturer, 'model', a.model, 'serial_number', a.serial_number) end as asset,
     case when s.id is null then null else jsonb_build_object('name', s.name, 'code', s.code) end as site,
     case when u.id is null then null else jsonb_build_object('id', u.id, 'full_name', u.full_name) end as inspector,
     case when ab.id is null then null else jsonb_build_object('id', ab.id, 'full_name', ab.full_name) end as assigner,
-    case when t.id is null then null else jsonb_build_object('id', t.id, 'name', t.name) end as template,
+    -- The checklist's own words travel with the inspection (0045): what to
+    -- read before starting, how it is answered, and its procedure document.
+    case when t.id is null then null else jsonb_build_object('id', t.id, 'name', t.name,
+      'description', t.description, 'answer_style', t.answer_style,
+      'procedure_url', t.procedure_url, 'procedure_name', t.procedure_name) end as template,
     (select count(*)::int from public.defects d where d.inspection_id = i.id and d.deleted_at is null) as defect_count
   from public.inspections i
   left join public.inspection_templates t on t.id = i.template_id
@@ -57,11 +63,16 @@ const inspectionInput = z.object({
   findings: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   // [{item, result, notes}] — the shape generate_pm_tasks() already stamps
-  // onto a PM task, so a checklist reads the same wherever it appears.
+  // onto a PM task, so a checklist reads the same wherever it appears. An
+  // inspection's items may also carry the section they sit under and a
+  // reading: the label asked for and the value the inspector recorded (0045).
   checklist_results: z.array(z.object({
     item: z.string().min(1).max(300),
     result: z.enum(CHECKLIST_RESULTS).default('pending'),
     notes: z.string().max(500).nullable().optional(),
+    section: z.string().max(160).nullable().optional(),
+    value_label: z.string().max(80).nullable().optional(),
+    value: z.string().max(200).nullable().optional(),
   })).nullable().optional(),
   report_url: z.string().nullable().optional(),
   template_id: z.string().uuid().nullable().optional(),
@@ -116,7 +127,14 @@ inspectionsRouter.post('/inspections', requireCap('inspection:create'), async (r
         [parsed.data.template_id]
       )
       if (!tpl[0]) return { error: 'template_not_found' as const }
-      data.checklist_results = (tpl[0].items as string[]).map((item) => ({ item, result: 'pending', notes: null }))
+      data.checklist_results = (tpl[0].items as TemplateItem[]).map((entry) => {
+        const it = typeof entry === 'string' ? { item: entry } : entry
+        return {
+          item: it.item, result: 'pending', notes: null,
+          ...(it.section ? { section: it.section } : {}),
+          ...(it.value_label ? { value_label: it.value_label } : {}),
+        }
+      })
     }
     if (data.checklist_results) data.checklist_results = JSON.stringify(data.checklist_results)
 
@@ -260,9 +278,11 @@ inspectionsRouter.patch('/inspections/:id', requireCap('inspection:read'), async
                      then (i.scheduled_date + public.frequency_interval(i.repeat_frequency))::date
                      else (coalesce(i.completed_date, current_date) + public.frequency_interval(i.repeat_frequency))::date end,
                 i.template_id,
+                -- The same checks, unanswered: the section and the reading
+                -- asked for stay, the last reading taken does not.
                 case when i.checklist_results is null then null else (
-                  select coalesce(jsonb_agg(jsonb_build_object('item', e->>'item', 'result', 'pending', 'notes', null)), '[]'::jsonb)
-                  from jsonb_array_elements(i.checklist_results) e) end,
+                  select coalesce(jsonb_agg((e - 'value') || jsonb_build_object('result', 'pending', 'notes', null) order by n), '[]'::jsonb)
+                  from jsonb_array_elements(i.checklist_results) with ordinality as x(e, n)) end,
                 i.repeat_frequency, i.id,
                 case when i.inspector_id is null then null else i.assigned_by end,
                 case when i.inspector_id is null then null else now() end
@@ -345,15 +365,49 @@ inspectionsRouter.post('/inspections/:id/report', requireCap('inspection:read'),
 // on the schedule; inspections have no schedule, so it is its own reusable
 // record, picked when the inspection is raised and copied onto it.
 
+// An item is a sentence, or an object when it sits under a section or asks
+// for a reading. Stored the way it is simplest: a plain sentence stays a
+// string, so a checklist with no sections reads exactly as it always has.
+const templateItemInput = z.union([
+  z.string().min(1).max(300),
+  z.object({
+    item: z.string().min(1).max(300),
+    section: z.string().max(160).nullable().optional(),
+    value_label: z.string().max(80).nullable().optional(),
+  }),
+])
+type TemplateItem = string | { item: string; section?: string | null; value_label?: string | null }
+
+function storedItems(items: z.infer<typeof templateItemInput>[]): TemplateItem[] {
+  return items.map((entry) => {
+    if (typeof entry === 'string') return entry
+    const section = entry.section?.trim() || null
+    const valueLabel = entry.value_label?.trim() || null
+    if (!section && !valueLabel) return entry.item
+    return { item: entry.item, ...(section ? { section } : {}), ...(valueLabel ? { value_label: valueLabel } : {}) }
+  })
+}
+
 const templateInput = z.object({
   name: z.string().min(1).max(160),
   kind: z.enum(INSPECTION_KINDS).optional(),
-  description: z.string().nullable().optional(),
-  items: z.array(z.string().min(1).max(300)).max(100),
+  description: z.string().max(4000).nullable().optional(),
+  items: z.array(templateItemInput).max(100),
   active: z.boolean().optional(),
+  // 0045 — the words it is answered in, and the asset types it is for.
+  answer_style: z.enum(CHECKLIST_ANSWER_STYLES).optional(),
+  asset_category_ids: z.array(z.string().uuid()).max(100).optional(),
 })
 
-const TEMPLATE_ALLOWED = ['name', 'kind', 'description', 'items', 'active']
+const TEMPLATE_ALLOWED = ['name', 'kind', 'description', 'items', 'active', 'answer_style', 'asset_category_ids']
+
+/** Whether every id names an asset type the caller's organisation has. */
+async function assetTypesExist(c: PoolClient, ids: string[] | undefined): Promise<boolean> {
+  if (!ids?.length) return true
+  const unique = [...new Set(ids)]
+  const { rows } = await c.query('select count(*)::int as n from public.asset_categories where id = any($1::uuid[])', [unique])
+  return rows[0].n === unique.length
+}
 
 inspectionsRouter.get('/inspection-templates', requireCap('inspection:read'), async (req, res) => {
   const rows = await withOrgContext(claimsFromReq(req), (c) => {
@@ -370,12 +424,15 @@ inspectionsRouter.post('/inspection-templates', requireCap('inspection:update'),
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
 
   const result = await withOrgContext(claimsFromReq(req), async (c) => {
+    if (!(await assetTypesExist(c, parsed.data.asset_category_ids))) return 'no_asset_type' as const
     const { rows } = await c.query(
-      `insert into public.inspection_templates (org_id, created_by, name, kind, description, items, active)
-       values (current_org_id(), current_user_id(), $1, $2, $3, $4::jsonb, $5)
+      `insert into public.inspection_templates
+         (org_id, created_by, name, kind, description, items, active, answer_style, asset_category_ids)
+       values (current_org_id(), current_user_id(), $1, $2, $3, $4::jsonb, $5, $6, $7::uuid[])
        returning *`,
       [parsed.data.name, parsed.data.kind ?? 'condition', parsed.data.description ?? null,
-       JSON.stringify(parsed.data.items), parsed.data.active ?? true]
+       JSON.stringify(storedItems(parsed.data.items)), parsed.data.active ?? true,
+       parsed.data.answer_style ?? 'pass_fail', [...new Set(parsed.data.asset_category_ids ?? [])]]
     )
     await auditFromReq(c, req, {
       action: 'inspection.template.create',
@@ -387,6 +444,7 @@ inspectionsRouter.post('/inspection-templates', requireCap('inspection:update'),
   })
 
   if (result === 'duplicate') return res.status(409).json({ error: 'duplicate_name' })
+  if (result === 'no_asset_type') return res.status(422).json({ error: 'asset_type_not_found' })
   res.status(201).json(result)
 })
 
@@ -394,25 +452,77 @@ inspectionsRouter.patch('/inspection-templates/:id', requireCap('inspection:upda
   const parsed = templateInput.partial().safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'invalid_request' })
   const patch: Record<string, unknown> = { ...parsed.data }
-  if (parsed.data.items) patch.items = JSON.stringify(parsed.data.items)
+  if (parsed.data.items) patch.items = JSON.stringify(storedItems(parsed.data.items))
+  if (parsed.data.asset_category_ids) patch.asset_category_ids = [...new Set(parsed.data.asset_category_ids)]
   const { setSql, values } = buildSet(patch, TEMPLATE_ALLOWED)
   if (!setSql) return res.status(400).json({ error: 'empty_patch' })
 
   // Renaming onto a name another checklist holds trips the same unique
   // constraint as creating one, and now that the app has an editor it can
   // happen. Answer it the way POST does, not with a 500.
-  const row = await withOrgContext(claimsFromReq(req), (c) =>
-    c.query(
+  const row = await withOrgContext(claimsFromReq(req), async (c) => {
+    if (!(await assetTypesExist(c, parsed.data.asset_category_ids))) return 'no_asset_type' as const
+    const { rows } = await c.query(
       `update public.inspection_templates set ${setSql} where id = $1 and deleted_at is null returning *`,
       [req.params.id, ...values]
-    ).then((r) => r.rows[0])
-  ).catch((err: unknown) => {
+    )
+    return rows[0]
+  }).catch((err: unknown) => {
     if (err instanceof Error && err.message.includes('inspection_templates_org_id_name_key')) return 'duplicate' as const
     throw err
   })
   if (row === 'duplicate') return res.status(409).json({ error: 'duplicate_name' })
+  if (row === 'no_asset_type') return res.status(422).json({ error: 'asset_type_not_found' })
   if (!row) return res.status(404).json({ error: 'not_found' })
   res.json(row)
+})
+
+// The procedure the checklist was taken from (0045): the PPE, tools, hazards
+// and responsibilities an inspector reads before starting. One document per
+// checklist; uploading another replaces it. Anyone who can see the checklist
+// can open it, from the checklist or from an inspection raised with it.
+inspectionsRouter.post('/inspection-templates/:id/procedure', requireCap('inspection:update'), ...uploadRoute({ subdir: 'inspection-procedures', field: 'procedure', mime: DOCUMENT_MIME_TYPES }, async (req, res, file) => {
+  const result = await withOrgContext(claimsFromReq(req), async (c) => {
+    const { rows: before } = await c.query(
+      'select procedure_url from public.inspection_templates where id = $1 and deleted_at is null',
+      [req.params.id]
+    )
+    if (!before[0]) return null
+    const { rows } = await c.query(
+      'update public.inspection_templates set procedure_url = $2, procedure_name = $3 where id = $1 returning *',
+      [req.params.id, file.url, file.name]
+    )
+    await auditFromReq(c, req, {
+      action: 'inspection.template.procedure.add',
+      entityType: 'inspection_template', entityId: rows[0].id, after: { url: file.url, name: file.name } })
+    return { row: rows[0], replaced: before[0].procedure_url as string | null }
+  })
+  if (!result) return res.status(404).json({ error: 'not_found' })
+  if (result.replaced) await deleteUploadedFile(req.claims!.org_id!, result.replaced)
+  res.status(201).json(result.row)
+}))
+
+inspectionsRouter.delete('/inspection-templates/:id/procedure', requireCap('inspection:update'), async (req, res) => {
+  const result = await withOrgContext(claimsFromReq(req), async (c) => {
+    const { rows: before } = await c.query(
+      'select procedure_url, procedure_name from public.inspection_templates where id = $1 and deleted_at is null',
+      [req.params.id]
+    )
+    if (!before[0]) return null
+    const { rows } = await c.query(
+      'update public.inspection_templates set procedure_url = null, procedure_name = null where id = $1 returning *',
+      [req.params.id]
+    )
+    if (before[0].procedure_url) {
+      await auditFromReq(c, req, {
+        action: 'inspection.template.procedure.remove',
+        entityType: 'inspection_template', entityId: rows[0].id, before: { url: before[0].procedure_url, name: before[0].procedure_name } })
+    }
+    return { row: rows[0], removed: before[0].procedure_url as string | null }
+  })
+  if (!result) return res.status(404).json({ error: 'not_found' })
+  if (result.removed) await deleteUploadedFile(req.claims!.org_id!, result.removed)
+  res.json(result.row)
 })
 
 inspectionsRouter.delete('/inspection-templates/:id', requireCap('inspection:update'), async (req, res) => {

@@ -197,6 +197,9 @@ const FILE_OWNERSHIP_CHECKS: Record<string, OwnershipCheck> = {
   // its own — joining through work_orders (which does) is what enforces scope.
   attachments: (c, p) => exists(c, `select 1 from public.work_order_activity wa join public.work_orders w on w.id = wa.work_order_id where exists (select 1 from jsonb_array_elements(coalesce(wa.attachments, '[]'::jsonb)) att where att->>'url' = $1) limit 1`, [p]),
   'inspection-reports': (c, p) => exists(c, 'select 1 from public.inspections where report_url = $1 limit 1', [p]),
+  // A checklist's procedure document. Checklists belong to the organisation,
+  // not to a site; a deleted one still answers, for inspections raised from it.
+  'inspection-procedures': (c, p) => exists(c, 'select 1 from public.inspection_templates where procedure_url = $1 limit 1', [p]),
   'maintenance-reports': (c, p) => exists(c, 'select 1 from public.pm_tasks where report_url = $1 limit 1', [p]),
   'maintenance-completions': (c, p) => exists(c, 'select 1 from public.maintenance_events where report_url = $1 limit 1', [p]),
   'compliance-documents': (c, p) => exists(c, `select 1 from public.compliance_licences where document_url = $1 or exists (select 1 from jsonb_array_elements(documents) d where d->>'url' = $1) limit 1`, [p]),

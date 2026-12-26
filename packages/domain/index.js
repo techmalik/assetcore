@@ -53,6 +53,9 @@ export const ASSET_MAINTENANCE_FREQUENCIES = freeze(['monthly', 'quarterly', 'se
 export const INSPECTION_KINDS = freeze(['safety', 'condition', 'integrity', 'regulatory', 'environmental'])
 export const INSPECTION_STATUSES = freeze(['scheduled', 'due', 'in_progress', 'completed', 'overdue'])
 export const CHECKLIST_RESULTS = freeze(['pass', 'fail', 'na', 'pending'])
+// The words a checklist is answered in (0045). The stored result is the same
+// either way: Yes is pass, No is fail.
+export const CHECKLIST_ANSWER_STYLES = freeze(['pass_fail', 'yes_no'])
 
 // ── Defects and risks ────────────────────────────────────────────────────────
 export const DEFECT_SEVERITIES = freeze(['minor', 'moderate', 'major', 'critical'])

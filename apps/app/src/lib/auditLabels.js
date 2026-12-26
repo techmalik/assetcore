@@ -106,6 +106,8 @@ const ACTION_LABEL = {
   'approval.rule.retire': 'Retired approval rule',
   'compliance_audit.finding.raise_defect': 'Raised a defect from audit finding',
   'inspection.template.create': 'Created inspection template',
+  'inspection.template.procedure.add': 'Attached a procedure to inspection checklist',
+  'inspection.template.procedure.remove': 'Removed the procedure from inspection checklist',
 
   // Spare parts
   'part.create': 'Added spare part',

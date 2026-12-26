@@ -8,6 +8,7 @@ export declare const ASSET_STATUSES: readonly ['operational', 'maintenance', 'st
 export declare const AUDIT_KINDS: readonly ['internal', 'external', 'regulatory', 'certification']
 export declare const AUDIT_OUTCOMES: readonly ['pass', 'pass_with_findings', 'fail', 'not_applicable']
 export declare const AUDIT_STATUSES: readonly ['scheduled', 'in_progress', 'completed', 'cancelled']
+export declare const CHECKLIST_ANSWER_STYLES: readonly ['pass_fail', 'yes_no']
 export declare const CHECKLIST_RESULTS: readonly ['pass', 'fail', 'na', 'pending']
 export declare const CRITICALITIES: readonly ['low', 'medium', 'high', 'critical']
 export declare const DEFECT_OPEN_STATUSES: readonly ['open', 'acknowledged', 'in_progress', 'deferred']

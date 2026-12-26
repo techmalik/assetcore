@@ -20,7 +20,7 @@ import InspectionTemplates from './InspectionTemplates.jsx'
 import { useAuth, useCan } from '../lib/AuthContext'
 import {
   listInspections, createInspection, updateInspection, uploadInspectionReport,
-  listInspectionTemplates, CHECKLIST_RESULTS, CONDITION_RATINGS,
+  listInspectionTemplates, CONDITION_RATINGS, answerOptions, layoutChecklist,
 } from '../lib/db/inspections'
 import { createDefect, DEFECT_SEVERITIES } from '../lib/db/defects'
 import { listSites } from '../lib/db/sites'
@@ -63,6 +63,23 @@ function InspectionModal({ onClose, onSaved, sites, assets, users, templates, ca
   const [err, setErr]       = useState(null)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
+  // A checklist made for certain asset types is offered only for an asset of
+  // one of them (0045). With no asset picked, or an asset with no type, there
+  // is nothing to go on and every checklist of the inspection's type is offered.
+  const offeredFor = (kind, assetId) => {
+    const typeId = assets.find(a => a.id === assetId)?.category_id
+    return templates.filter(t => t.kind === kind
+      && (!typeId || !t.asset_category_ids?.length || t.asset_category_ids.includes(typeId)))
+  }
+  const offered = offeredFor(form.kind, form.asset_id)
+  // The one checklist written for this asset's type, if there is exactly one.
+  const madeFor = (kind, assetId) => {
+    const typeId = assets.find(a => a.id === assetId)?.category_id
+    if (!typeId) return null
+    const own = templates.filter(t => t.kind === kind && t.asset_category_ids?.includes(typeId))
+    return own.length === 1 ? own[0] : null
+  }
+
   const save = async () => {
     if (!form.title.trim())     return setErr('Title is required.')
     if (!form.scheduled_date)   return setErr('Date is required.')
@@ -91,7 +108,7 @@ function InspectionModal({ onClose, onSaved, sites, assets, users, templates, ca
 
   return (
     <div style={{position:'fixed',inset:0,zIndex:200,display:'flex',alignItems:'center',justifyContent:'center',background:'rgba(0,0,0,.35)'}}>
-      <div style={{background:'var(--n0)',border:'var(--bdr)',borderRadius:8,padding:'24px',width:440,maxWidth:'92vw'}}>
+      <div style={{background:'var(--n0)',border:'var(--bdr)',borderRadius:8,padding:'24px',width:480,maxWidth:'92vw',maxHeight:'90vh',overflowY:'auto'}}>
         <div style={{display:'flex',alignItems:'center',marginBottom:18}}>
           <h2 style={{fontFamily:'var(--ff-d)',fontSize:17,fontWeight:700,color:'var(--n950)',flex:1}}>New Inspection</h2>
           <button onClick={onClose} style={{width:28,height:28,border:'none',background:'none',cursor:'pointer',color:'var(--n500)',fontSize:20,lineHeight:1}}>×</button>
@@ -103,7 +120,7 @@ function InspectionModal({ onClose, onSaved, sites, assets, users, templates, ca
           </label>
           <div className="form-grid" style={{ gap:10 }}>
             <label style={lbl}>Type
-              <select value={form.kind} onChange={e=>{ set('kind', e.target.value); set('template_id','') }} style={{...inp,appearance:'none'}}>
+              <select value={form.kind} onChange={e=>{ const kind = e.target.value; setForm(f => ({ ...f, kind, template_id: madeFor(kind, f.asset_id)?.id || '' })) }} style={{...inp,appearance:'none'}}>
                 {Object.entries(KIND_META).map(([k,m]) => <option key={k} value={k}>{m.label}</option>)}
               </select>
             </label>
@@ -125,16 +142,16 @@ function InspectionModal({ onClose, onSaved, sites, assets, users, templates, ca
           <label style={lbl}>Checklist
             <select value={form.template_id} onChange={e=>set('template_id',e.target.value)} style={{...inp,appearance:'none'}}>
               <option value="">— No checklist —</option>
-              {templates.filter(t => t.kind === form.kind).map(t => (
+              {offered.map(t => (
                 <option key={t.id} value={t.id}>{t.name} ({t.items.length} items)</option>
               ))}
             </select>
           </label>
           {/* An empty select with no reason given reads as a fault. Say there
               is nothing for this type, and where to add one for those who can. */}
-          {!templates.some(t => t.kind === form.kind) && (
+          {!offered.length && (
             <p style={{fontSize:11.5,color:'var(--n500)',lineHeight:1.5,marginTop:-6}}>
-              No checklist for this type yet.{canManageTemplates ? ' Add one under Checklists.' : ''}
+              {templates.some(t => t.kind === form.kind) ? 'No checklist of this type for this asset’s type.' : 'No checklist for this type yet.'}{canManageTemplates ? ' Add one under Checklists.' : ''}
             </p>
           )}
           {(() => {
@@ -150,9 +167,12 @@ function InspectionModal({ onClose, onSaved, sites, assets, users, templates, ca
             return (
               <div style={{background:'var(--n50)',border:'var(--bdr)',borderRadius:6,padding:'9px 11px',marginTop:-6}}>
                 <div style={{fontSize:11,color:'var(--n500)',marginBottom:5}}>The inspector will work through:</div>
-                <ol style={{margin:0,paddingLeft:18,fontSize:12,color:'var(--n700)',lineHeight:1.65}}>
-                  {picked.items.map((it,i) => <li key={i}>{it}</li>)}
-                </ol>
+                <div style={{fontSize:12,color:'var(--n700)',lineHeight:1.65,maxHeight:150,overflowY:'auto'}}>
+                  {layoutChecklist(picked.items).map((row,i) => row.kind === 'section'
+                    ? <div key={i} style={{fontWeight:600,color:'var(--n800)',marginTop:i?5:0}}>{row.no}. {row.title}</div>
+                    : <div key={i} style={{display:'flex',gap:6}}><span style={{color:'var(--n500)',flexShrink:0}}>{row.no}.</span><span>{row.entry.item}</span></div>)}
+                </div>
+                {picked.procedure_url && <div style={{fontSize:11,color:'var(--n500)',marginTop:6}}>Procedure document attached: {picked.procedure_name || 'yes'}.</div>}
               </div>
             )
           })()}
@@ -167,7 +187,12 @@ function InspectionModal({ onClose, onSaved, sites, assets, users, templates, ca
               const id = e.target.value
               const picked = assets.find(a => a.id === id)
               // Choosing an asset settles the site too — they cannot disagree.
-              setForm(f => ({ ...f, asset_id: id, site_id: picked?.site_id || f.site_id }))
+              // It settles the checklist as well when one was written for its
+              // type, and drops a checklist picked for some other type.
+              setForm(f => ({
+                ...f, asset_id: id, site_id: picked?.site_id || f.site_id,
+                template_id: madeFor(f.kind, id)?.id || (offeredFor(f.kind, id).some(t => t.id === f.template_id) ? f.template_id : ''),
+              }))
             }} style={{...inp,appearance:'none'}}>
               <option value="">— No specific asset —</option>
               {assets.map(a => <option key={a.id} value={a.id}>{a.ain} — {a.name}</option>)}
@@ -225,6 +250,17 @@ function FindingsModal({ inspection, onClose, onSaved, readOnly = false }) {
 
   const setItem = (i, patch) => setItems(list => list.map((it, n) => n === i ? { ...it, ...patch } : it))
   const failed = items.filter(it => it.result === 'fail')
+  // The checklist's own words: how it is answered, what to read first, and
+  // the procedure it was taken from (0045).
+  const tpl = inspection.template
+  const answers = answerOptions(tpl?.answer_style)
+  const yesNo = tpl?.answer_style === 'yes_no'
+  const rows = layoutChecklist(items)
+  const assetLine = inspection.asset && [
+    `${inspection.asset.ain} — ${inspection.asset.name}`,
+    [inspection.asset.manufacturer, inspection.asset.model].filter(Boolean).join(' '),
+    inspection.asset.serial_number && `S/N ${inspection.asset.serial_number}`,
+  ].filter(Boolean).join(' · ')
 
   const save = async () => {
     if (rating == null) return setErr('An overall condition rating is required — it is what the asset’s condition score reads.')
@@ -263,12 +299,15 @@ function FindingsModal({ inspection, onClose, onSaved, readOnly = false }) {
   async function viewReport() {
     try { await downloadFile(reportUrl) } catch (e) { toast.error(errorText(e)) }
   }
+  async function viewProcedure() {
+    try { await downloadFile(tpl.procedure_url, tpl.procedure_name || undefined) } catch (e) { toast.error(errorText(e)) }
+  }
 
   const inp = { width:'100%', border:'1px solid var(--n200)', borderRadius:4, padding:'8px 10px', fontSize:13, fontFamily:'var(--ff-u)', outline:'none', resize:'vertical', boxSizing:'border-box', background:'var(--n0)', color:'var(--n900)' }
 
   return (
     <div style={{position:'fixed',inset:0,zIndex:200,display:'flex',alignItems:'center',justifyContent:'center',background:'rgba(0,0,0,.35)'}}>
-      <div style={{background:'var(--n0)',border:'var(--bdr)',borderRadius:8,padding:'24px',width:480,maxWidth:'92vw',maxHeight:'90vh',overflowY:'auto'}}>
+      <div style={{background:'var(--n0)',border:'var(--bdr)',borderRadius:8,padding:'24px',width:600,maxWidth:'92vw',maxHeight:'90vh',overflowY:'auto'}}>
         <div style={{display:'flex',alignItems:'center',marginBottom:18}}>
           <h2 style={{fontFamily:'var(--ff-d)',fontSize:17,fontWeight:700,color:'var(--n950)',flex:1}}>{readOnly ? 'Inspection record' : 'Complete Inspection'}</h2>
           <button onClick={onClose} style={{width:28,height:28,border:'none',background:'none',cursor:'pointer',color:'var(--n500)',fontSize:20,lineHeight:1}}>×</button>
@@ -278,18 +317,52 @@ function FindingsModal({ inspection, onClose, onSaved, readOnly = false }) {
           {readOnly && inspection.completed_date && (
             <span style={{color:'var(--n400)'}}> · completed {fmtDate(inspection.completed_date)}</span>
           )}
+          {/* What NGML's forms ask the inspector to write at the top, read
+              from the records instead: the station and the equipment. */}
+          {(assetLine || inspection.site?.name) && (
+            <div style={{color:'var(--n500)',marginTop:3}}>
+              {[inspection.site?.name, assetLine].filter(Boolean).join(' · ')}
+            </div>
+          )}
         </div>
         <div style={{display:'flex',flexDirection:'column',gap:14}}>
+          {(tpl?.description || tpl?.procedure_url) && (
+            <div style={{background:'var(--sab)',border:'1px solid var(--sabr)',borderRadius:6,padding:'10px 12px'}}>
+              {tpl.description && (
+                <>
+                  <div style={{fontSize:11,fontWeight:600,letterSpacing:'.06em',textTransform:'uppercase',color:'var(--n600)',fontFamily:'var(--ff-m)',marginBottom:5}}>Before you start</div>
+                  <div style={{fontSize:12.5,color:'var(--n800)',lineHeight:1.55,whiteSpace:'pre-wrap'}}>{tpl.description}</div>
+                </>
+              )}
+              {tpl.procedure_url && (
+                <button type="button" onClick={viewProcedure} style={{marginTop: tpl.description ? 8 : 0,background:'none',border:'none',color:'var(--b600)',cursor:'pointer',fontSize:12.5,fontWeight:500,padding:0,textAlign:'left'}}>
+                  Open the procedure{tpl.procedure_name ? `: ${tpl.procedure_name}` : ''}
+                </button>
+              )}
+            </div>
+          )}
           {items.length > 0 && (
             <div>
-              <div style={{fontSize:11,fontWeight:600,letterSpacing:'.06em',textTransform:'uppercase',color:'var(--n500)',fontFamily:'var(--ff-m)',marginBottom:8}}>Checklist</div>
+              <div style={{fontSize:11,fontWeight:600,letterSpacing:'.06em',textTransform:'uppercase',color:'var(--n500)',fontFamily:'var(--ff-m)',marginBottom:8}}>Checklist{tpl?.name ? `: ${tpl.name}` : ''}</div>
               <div style={{border:'var(--bdr)',borderRadius:6,overflow:'hidden'}}>
-                {items.map((it, i) => (
-                  <div key={i} style={{padding:'9px 11px',borderBottom: i < items.length-1 ? 'var(--bdr)' : 'none', background: it.result === 'fail' ? 'var(--srb)' : 'var(--n0)'}}>
-                    <div style={{display:'flex',alignItems:'center',gap:8}}>
-                      <span style={{flex:1,fontSize:12.5,color:'var(--n800)'}}>{it.item}</span>
-                      <div style={{display:'flex',gap:4}}>
-                        {CHECKLIST_RESULTS.filter(([v]) => v !== 'pending').map(([v,l]) => (
+                {rows.map((row, r) => {
+                  const last = r === rows.length - 1
+                  if (row.kind === 'section') {
+                    return (
+                      <div key={`s${r}`} style={{padding:'8px 11px',borderBottom:'var(--bdr)',background:'var(--n50)',fontSize:12.5,fontWeight:600,color:'var(--n900)'}}>
+                        {row.no}. {row.title}
+                      </div>
+                    )
+                  }
+                  const it = row.entry
+                  const i = row.index
+                  return (
+                  <div key={i} style={{padding:'9px 11px',borderBottom: last ? 'none' : 'var(--bdr)', background: it.result === 'fail' ? 'var(--srb)' : 'var(--n0)'}}>
+                    <div style={{display:'flex',alignItems:'flex-start',gap:8}}>
+                      <span style={{fontSize:12,color:'var(--n500)',fontFamily:'var(--ff-m)',flexShrink:0,minWidth:26,paddingTop:1}}>{row.no}</span>
+                      <span style={{flex:1,fontSize:12.5,color:'var(--n800)',lineHeight:1.45}}>{it.item}</span>
+                      <div style={{display:'flex',gap:4,flexShrink:0}}>
+                        {answers.map(([v,l]) => (
                           <button key={v} type="button" disabled={readOnly} onClick={() => setItem(i, { result: v })}
                             style={{height:24,padding:'0 9px',borderRadius:4,cursor:readOnly?'default':'pointer',fontFamily:'inherit',fontSize:11,
                               display: readOnly && it.result!==v ? 'none' : undefined,
@@ -299,9 +372,18 @@ function FindingsModal({ inspection, onClose, onSaved, readOnly = false }) {
                         ))}
                       </div>
                     </div>
+                    {it.value_label && (!readOnly || it.value) && (
+                      <label style={{display:'flex',alignItems:'center',gap:8,marginTop:7,fontSize:11.5,color:'var(--n600)'}}>
+                        <span style={{flexShrink:0}}>{it.value_label}</span>
+                        <input value={it.value || ''} readOnly={readOnly} maxLength={200} onChange={e => setItem(i, { value: e.target.value })}
+                          placeholder="Reading taken"
+                          style={{...inp, height:28, padding:'0 9px', fontSize:12, resize:'none', background: readOnly ? 'var(--n50)' : 'var(--n0)'}}/>
+                      </label>
+                    )}
                     {(!readOnly || it.notes) && (
                       <input value={it.notes || ''} readOnly={readOnly} onChange={e => setItem(i, { notes: e.target.value })}
-                        placeholder={it.result === 'fail' ? 'What is wrong?' : 'Notes (optional)'}
+                        aria-label={`Remarks for item ${row.no}`}
+                        placeholder={it.result === 'fail' ? 'What is wrong?' : 'Remarks (optional)'}
                         style={{...inp, height:28, padding:'0 9px', fontSize:12, marginTop:7, resize:'none',
                           background: readOnly ? 'var(--n50)' : 'var(--n0)'}}/>
                     )}
@@ -316,11 +398,12 @@ function FindingsModal({ inspection, onClose, onSaved, readOnly = false }) {
                       </div>
                     )}
                   </div>
-                ))}
+                  )
+                })}
               </div>
               {failed.length > 0 && !readOnly && (
                 <p style={{fontSize:11.5,color:'var(--n500)',marginTop:7,lineHeight:1.5}}>
-                  {failed.length} item{failed.length===1?'':'s'} failed. A defect raised here goes onto the register linked to this
+                  {failed.length} item{failed.length===1?'':'s'} {yesNo ? 'answered No' : 'failed'}. A defect raised here goes onto the register linked to this
                   inspection, ready for a work order.
                 </p>
               )}
@@ -352,7 +435,7 @@ function FindingsModal({ inspection, onClose, onSaved, readOnly = false }) {
           <label style={{fontSize:12,fontWeight:500,color:'var(--n800)',display:'flex',flexDirection:'column',gap:4}}>Findings *
             <textarea value={findings} readOnly={readOnly} onChange={e=>setFindings(e.target.value)} rows={3} placeholder="Describe what was observed, measured, or discovered…" style={{...inp, background: readOnly ? 'var(--n50)' : 'var(--n0)'}}/>
           </label>
-          <label style={{fontSize:12,fontWeight:500,color:'var(--n800)',display:'flex',flexDirection:'column',gap:4}}>Additional notes
+          <label style={{fontSize:12,fontWeight:500,color:'var(--n800)',display:'flex',flexDirection:'column',gap:4}}>Notes and recommendations
             <textarea value={notes} readOnly={readOnly} onChange={e=>setNotes(e.target.value)} rows={2} style={{...inp, background: readOnly ? 'var(--n50)' : 'var(--n0)'}}/>
           </label>
           <label style={{fontSize:12,fontWeight:500,color:'var(--n800)',display:'flex',flexDirection:'column',gap:4}}>Inspection report{readOnly ? '' : ' (optional)'}

@@ -9,7 +9,7 @@ import { RISK_CATEGORIES, RISK_STATUSES } from '../db/risks.js'
 import { ESCALATION_ENTITY_TYPES } from '../db/escalations.js'
 import { APPROVAL_ENTITY_TYPES, APPROVAL_KINDS } from '../db/approvals.js'
 import { AUDIT_OUTCOMES, FINDING_SEVERITIES } from '../db/complianceLicences.js'
-import { CHECKLIST_RESULTS } from '../db/inspections.js'
+import { CHECKLIST_RESULTS, ANSWER_STYLES } from '../db/inspections.js'
 import { DEPRECIATION_METHODS } from '../db/depreciation.js'
 import { INTEGRITY_STATUSES } from '../db/integrity.js'
 
@@ -48,6 +48,7 @@ describe.each([
   ['audit outcomes', keys(AUDIT_OUTCOMES), lists.AUDIT_OUTCOMES],
   ['finding severities', keys(FINDING_SEVERITIES), lists.FINDING_SEVERITIES],
   ['checklist results', keys(CHECKLIST_RESULTS), lists.CHECKLIST_RESULTS],
+  ['checklist answer styles', keys(ANSWER_STYLES), lists.CHECKLIST_ANSWER_STYLES],
   ['schedule depreciation methods', keys(DEPRECIATION_METHODS), lists.SCHEDULE_DEPRECIATION_METHODS],
 ])('%s', (_, appKeys, shared) => {
   it('match the shared list', () => {
