@@ -5,6 +5,8 @@ import { claimsFromReq, isOwner } from '../claims.js'
 import { requireCap } from '../middleware/rbac.js'
 import { buildSet } from '../sqlUtil.js'
 import { auditFromReq } from '../audit.js'
+import { deleteUploadedFile, uploadRoute } from '../files.js'
+import { reportLogo } from '../services/reportLogo.js'
 
 export const orgRouter = Router()
 
@@ -20,12 +22,60 @@ const CURRENCY_COLUMNS = 'base_currency, secondary_currency, fx_rate, fx_rate_at
 orgRouter.get('/org', async (req, res) => {
   const row = await withOrgContext(claimsFromReq(req), (c) =>
     c.query(
-      `select id, name, short_name, region, plan, settings, ${CURRENCY_COLUMNS}
+      `select id, name, short_name, region, plan, settings, report_logo_url, ${CURRENCY_COLUMNS}
        from public.organizations where id = current_org_id()`
     ).then((r) => r.rows[0])
   )
   if (!row) return res.status(404).json({ error: 'not_found' })
   res.json(row)
+})
+
+// ── The logo on PDF reports (0047) ───────────────────────────────────────────
+// Gated by org:manage and written through the owner pool for the caller's own
+// organisation, for the reason PATCH /org/settings gives below: the table's
+// RLS lets only the owner role write, and administrators manage this too.
+
+// The logo reports carry now: the uploaded one, or the built-in one.
+orgRouter.get('/org/report-logo', requireCap('org:manage'), async (req, res) => {
+  const orgId = req.claims!.org_id!
+  const row = await withOrgContext(claimsFromReq(req), (c) =>
+    c.query('select report_logo_url from public.organizations where id = current_org_id()').then((r) => r.rows[0]))
+  const logo = reportLogo(orgId, row?.report_logo_url ?? null)
+  if (!logo) return res.status(404).json({ error: 'not_found' })
+  res.setHeader('Content-Type', logo[0] === 0x89 ? 'image/png' : 'image/jpeg')
+  res.setHeader('Cache-Control', 'no-store')
+  res.send(logo)
+})
+
+async function setReportLogo(req: Parameters<typeof auditFromReq>[1], url: string | null): Promise<string | null> {
+  const orgId = req.claims!.org_id!
+  return withOwnerTx(async (c) => {
+    const { rows: before } = await c.query('select report_logo_url from public.organizations where id = $1 for update', [orgId])
+    await c.query('update public.organizations set report_logo_url = $2 where id = $1', [orgId, url])
+    const was = (before[0]?.report_logo_url ?? null) as string | null
+    if (was !== url) {
+      await auditFromReq(c, req, {
+        action: url ? 'org.report_logo.add' : 'org.report_logo.remove', entityType: 'organization', entityId: orgId,
+        before: { report_logo_url: was }, after: { report_logo_url: url },
+      })
+    }
+    return was
+  })
+}
+
+// PNG or JPEG only: the two the PDF writer reads.
+orgRouter.post('/org/report-logo', requireCap('org:manage'), ...uploadRoute(
+  { subdir: 'org-logos', field: 'logo', mime: ['image/png', 'image/jpeg'], maxBytes: 2 * 1024 * 1024 },
+  async (req, res, file) => {
+    const replaced = await setReportLogo(req, file.url)
+    if (replaced) await deleteUploadedFile(req.claims!.org_id!, replaced)
+    res.status(201).json({ report_logo_url: file.url })
+  }))
+
+orgRouter.delete('/org/report-logo', requireCap('org:manage'), async (req, res) => {
+  const removed = await setReportLogo(req, null)
+  if (removed) await deleteUploadedFile(req.claims!.org_id!, removed)
+  res.json({ report_logo_url: null })
 })
 
 // Lightweight active-member roster for assignee/operator pickers — readable by

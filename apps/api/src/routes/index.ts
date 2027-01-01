@@ -34,6 +34,7 @@ import { integrityRouter } from './integrity.js'
 import { emailLogRouter } from './emailLog.js'
 import { usageRouter } from './usage.js'
 import { webhooksRouter } from './webhooks.js'
+import { recordReportsRouter } from './recordReports.js'
 
 import { filesRouter } from '../files.js'
 import { requireAuth } from '../middleware/requireAuth.js'
@@ -61,6 +62,7 @@ apiRouter.use(requireAuth, requireOrg, requireActiveMembership)
 // After sign-in is checked, so the count is per person.
 apiRouter.use(perPersonLimit)
 
+apiRouter.use(recordReportsRouter)
 apiRouter.use(sitesRouter)
 apiRouter.use(locationsRouter)
 apiRouter.use(categoriesRouter)

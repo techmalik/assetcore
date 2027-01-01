@@ -16,6 +16,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import StatusBadge from './StatusBadge.jsx'
 import SendForApproval from './SendForApproval.jsx'
 import AssignModal, { assignmentSummary } from './AssignModal.jsx'
+import PdfReportButton from './PdfReportButton.jsx'
 import InspectionTemplates from './InspectionTemplates.jsx'
 import { useAuth, useCan } from '../lib/AuthContext'
 import {
@@ -454,7 +455,11 @@ function FindingsModal({ inspection, onClose, onSaved, readOnly = false }) {
           )}
         </div>
         {err && <div style={{background:'var(--srb)',border:'1px solid var(--srbr)',borderRadius:4,padding:'8px 12px',fontSize:12,color:'var(--srt)',marginTop:12}}>{err}</div>}
-        <div style={{display:'flex',gap:8,marginTop:20,justifyContent:'flex-end'}}>
+        <div style={{display:'flex',gap:8,marginTop:20,justifyContent:'flex-end',alignItems:'center'}}>
+          {/* Completed: the report. Not yet: the same checklist as a form to
+              print and fill in by hand where there is no connection. */}
+          <PdfReportButton kind="inspections" id={inspection.id} label={readOnly ? 'Download PDF report' : 'Print as a blank form'}
+            className="btn btn-secondary" style={{height:34,padding:'0 14px',fontSize:13,marginRight:'auto'}} />
           <button onClick={onClose} className="btn btn-secondary" style={{height:34,padding:'0 16px',fontSize:13}}>{readOnly ? 'Close' : 'Cancel'}</button>
           {!readOnly && (
             <button onClick={save} disabled={saving||!findings.trim()||rating==null} className="btn btn-primary" style={{height:34,padding:'0 18px',fontSize:13}}>{saving?'Saving…':'Mark Complete'}</button>
@@ -673,6 +678,9 @@ export default function InspectionsPanel({ embedded = false, selectedId = null, 
                             {ins.status === 'completed' ? 'View' : 'Complete'}
                           </button>
                         )}
+                        <PdfReportButton kind="inspections" id={ins.id} label="PDF" className=""
+                          title={ins.status === 'completed' ? 'Download the report as a PDF' : 'Download as a form to print and fill in'}
+                          style={{fontSize:11,color:'var(--b600)',background:'none',border:'none',cursor:'pointer',padding:0}} />
                         {ins.status !== 'completed' && canReassign && (
                           <button onClick={() => setAssigning(ins)} style={{fontSize:11,color:'var(--n500)',background:'none',border:'none',cursor:'pointer',padding:0}}>
                             {ins.inspector ? 'Reassign' : 'Assign'}

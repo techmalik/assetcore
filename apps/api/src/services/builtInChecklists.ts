@@ -18,7 +18,7 @@ import { logger } from '../logger.js'
 
 // apps/api/{src,dist}/services/ -> the repository root, where db/ is. The
 // image and the release tarball both carry db/builtin at that place.
-const BUILTIN_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../db/builtin')
+export const BUILTIN_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../db/builtin')
 
 type BuiltInChecklist = {
   key: string

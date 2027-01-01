@@ -20,6 +20,7 @@ import EmptyState from '../components/EmptyState.jsx'
 import TableState from '../components/TableState.jsx'
 import { Field, FormError, useForm } from '../components/form.jsx'
 import PageShell from '../components/PageShell.jsx'
+import PdfReportButton from '../components/PdfReportButton.jsx'
 
 const SEVERITY_CLASS = {
   minor: 'badge-n', moderate: 'badge-b', major: 'badge-a', critical: 'badge-r',
@@ -489,6 +490,8 @@ export default function Defects() {
                         <div style={{ fontFamily: 'var(--ff-m)', fontSize: 11, color: 'var(--b600)', marginBottom: 2 }}>{detail.ref}</div>
                         <div style={{ fontFamily: 'var(--ff-d)', fontSize: 16, fontWeight: 700, color: 'var(--n950)', letterSpacing: '-.2px' }}>{detail.title}</div>
                       </div>
+                      <PdfReportButton kind="defects" id={detail.id} label="PDF" className=""
+                        style={{ height: 26, padding: '0 9px', border: '1px solid var(--n200)', borderRadius: 4, background: 'var(--n0)', fontSize: 11, fontWeight: 500, color: 'var(--n600)', cursor: 'pointer', fontFamily: 'inherit', marginLeft: 'auto', flexShrink: 0 }} />
                       <button onClick={() => setDetail(null)} style={{ width: 26, height: 26, border: '1px solid var(--n200)', borderRadius: 4, background: 'var(--n0)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--n500)', flexShrink: 0 }}>
                         <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
                       </button>

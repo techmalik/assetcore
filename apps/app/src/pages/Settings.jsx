@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react'
-import { useAuth } from '../lib/AuthContext'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { useAuth, useCan } from '../lib/AuthContext'
 import { getProfile, updateProfile } from '../lib/db/profile'
 import { changePassword } from '../lib/auth'
-import { updateOrg } from '../lib/db/org'
+import { updateOrg, getOrg, reportLogoUrl, uploadReportLogo, removeReportLogo } from '../lib/db/org'
 import { SUPPORT_EMAIL } from '../lib/instance'
 import { getLicence, licenceDaysRemaining } from '../lib/db/licence'
 import { CURRENCY_CODE, currencySymbol, fmtMoneyExact } from '../lib/money.jsx'
@@ -338,6 +338,76 @@ function CurrencyCard() {
   )
 }
 
+// The logo at the top of every PDF report (0047). The app ships with one;
+// an organisation can put its own in its place and go back again.
+function ReportLogoCard() {
+  const can = useCan()
+  const canManage = can('org:manage')
+  const [src, setSrc] = useState(null)
+  const [own, setOwn] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [ok, setOk] = useState(null)
+  const [err, setErr] = useState(null)
+  const input = useRef(null)
+  const shown = useRef(null)
+
+  const load = useCallback(async () => {
+    try {
+      const [org, url] = await Promise.all([getOrg(), reportLogoUrl().catch(() => null)])
+      if (shown.current) URL.revokeObjectURL(shown.current)
+      shown.current = url
+      setSrc(url)
+      setOwn(!!org?.report_logo_url)
+    } catch (e) { setErr(errorText(e)) }
+  }, [])
+  useEffect(() => {
+    if (canManage) load()
+    return () => { if (shown.current) URL.revokeObjectURL(shown.current) }
+  }, [canManage, load])
+
+  if (!canManage) return null
+
+  const change = async (work, done) => {
+    setBusy(true); setErr(null); setOk(null)
+    try { await work(); await load(); setOk(done) }
+    catch (e) { setErr(errorText(e, 'The logo could not be changed.', { unsupported_type: 'Use a PNG or JPEG image.', file_too_large: 'That image is too large. Use one under 2 MB.' })) }
+    finally { setBusy(false); if (input.current) input.current.value = '' }
+  }
+
+  return (
+    <div style={{ background: 'var(--n0)', border: 'var(--bdr)', borderRadius: 8, padding: '20px 24px', marginBottom: 20 }}>
+      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--n800)', marginBottom: 6 }}>Logo on PDF reports</div>
+      <p style={{ fontSize: 12, color: 'var(--n500)', lineHeight: 1.55, marginBottom: 14 }}>
+        Shown at the top of every PDF report: inspections, work orders, maintenance tasks and defects.
+      </p>
+      <SuccessBanner msg={ok} />
+      <ErrorBanner msg={err} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+        <div style={{ width: 150, height: 76, border: 'var(--bdr)', borderRadius: 6, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 8 }}>
+          {src ? <img src={src} alt="The logo on PDF reports" style={{ maxWidth: '100%', maxHeight: '100%' }} /> : <span style={{ fontSize: 11, color: 'var(--n400)' }}>No logo</span>}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
+          <span style={{ fontSize: 12, color: 'var(--n600)' }}>{own ? 'Your own logo.' : 'The logo that comes with the app.'}</span>
+          <input ref={input} type="file" hidden aria-label="Logo image for PDF reports" accept="image/png,image/jpeg"
+            onChange={(e) => e.target.files?.[0] && change(() => uploadReportLogo(e.target.files[0]), 'Logo changed. New reports carry it.')} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" onClick={() => input.current?.click()} disabled={busy} className="btn btn-secondary" style={{ height: 32, padding: '0 14px', fontSize: 12.5 }}>
+              {busy ? 'Saving…' : 'Upload a logo'}
+            </button>
+            {own && (
+              <button type="button" onClick={() => change(removeReportLogo, 'Back to the logo that comes with the app.')} disabled={busy}
+                style={{ fontSize: 12, color: 'var(--b600)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                Use the built-in logo
+              </button>
+            )}
+          </div>
+          <span style={{ fontSize: 11, color: 'var(--n400)' }}>PNG or JPEG, under 2 MB.</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function OrgTab() {
   // PATCH /org is for the owner and admins (the database refuses anyone else,
   // 0034), so the form is too. It used to open for managers as well, whose
@@ -396,6 +466,7 @@ function OrgTab() {
           </button>
         )}
       </div>
+      <ReportLogoCard />
     </div>
   )
 }

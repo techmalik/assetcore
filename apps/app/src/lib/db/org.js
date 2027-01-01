@@ -17,3 +17,19 @@ export async function updateOrg(patch) {
 export async function updateOrgSettings(settings) {
   return api.patch('/org/settings', { settings })
 }
+
+// The logo at the top of PDF reports (0047). The built-in one is used until
+// an organisation uploads its own; removing that goes back to the built-in.
+export function reportLogoUrl() {
+  return api.blobUrl('/org/report-logo')
+}
+
+export function uploadReportLogo(file) {
+  const form = new FormData()
+  form.append('logo', file)
+  return api.upload('/org/report-logo', form)
+}
+
+export function removeReportLogo() {
+  return api.del('/org/report-logo')
+}

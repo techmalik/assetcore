@@ -13,3 +13,9 @@ export function fileBlobUrl(rel) {
 export function downloadFile(rel, name = rel.split('/').pop()) {
   return api.download(`/files/${rel}`, name)
 }
+
+/** Saves the PDF report of one record. `kind` is the record's path:
+ * inspections, work-orders, pm-tasks or defects. The server names the file. */
+export function downloadRecordReport(kind, id) {
+  return api.download(`/${kind}/${id}/report.pdf`)
+}

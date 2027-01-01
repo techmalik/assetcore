@@ -71,6 +71,9 @@ const ACTION_LABEL = {
 
   // Structure
   'export.download': 'Downloaded an export',
+  'report.generate': 'Downloaded a PDF report',
+  'org.report_logo.add': 'Changed the logo on PDF reports',
+  'org.report_logo.remove': 'Went back to the built-in logo on PDF reports',
   'site.create': 'Created site',
   'site.update': 'Updated site',
   'site.shutdown': 'Shut down site',

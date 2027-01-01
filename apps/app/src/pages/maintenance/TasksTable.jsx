@@ -1,6 +1,7 @@
 import StatusBadge from '../../components/StatusBadge.jsx'
 import { fmtDate } from '../../lib/dates'
 import { TASK_STATUS, FREQ_LABEL } from './shared.jsx'
+import PdfReportButton from '../../components/PdfReportButton.jsx'
 
 export function TasksTable({ tasks, onComplete, canComplete = () => true, onAssign, onReport, focusId }) {
   return (
@@ -61,6 +62,7 @@ export function TasksTable({ tasks, onComplete, canComplete = () => true, onAssi
                     {onReport && t.status === 'completed' && (
                       <button onClick={() => onReport(t)} className="row-action" style={{fontSize:11,color:'var(--b600)'}}>Submit report</button>
                     )}
+                    <PdfReportButton kind="pm-tasks" id={t.id} label="PDF" style={{fontSize:11,color:'var(--n500)'}} />
                   </div>
                 </td>
               </tr>
@@ -87,6 +89,7 @@ export function TasksTable({ tasks, onComplete, canComplete = () => true, onAssi
               <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,marginTop:8,flexWrap:'wrap'}}>
                 <span style={{fontFamily:'var(--ff-m)',fontSize:11,color:t.status==='overdue'?'var(--srt)':'var(--n600)'}}>{fmtDate(t.due_date)}</span>
                 <div style={{display:'flex',gap:8}}>
+                  <PdfReportButton kind="pm-tasks" id={t.id} label="PDF" className="btn btn-secondary" style={{height:36,padding:'0 14px',fontSize:12}} />
                   {onReport && t.status === 'completed' && (
                     <button onClick={() => onReport(t)} className="btn btn-secondary" style={{height:36,padding:'0 14px',fontSize:12}}>Submit report</button>
                   )}

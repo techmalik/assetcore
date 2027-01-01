@@ -11,6 +11,7 @@ import { PriorityBadge, TypeBadge, SlaDue } from './badges.jsx'
 import { WorkOrderForm } from './WorkOrderForm.jsx'
 import { Checklist, SpendApproval, PartsSection } from './detailSections.jsx'
 import { CloseWorkOrderModal } from './CloseWorkOrderModal.jsx'
+import PdfReportButton from '../../components/PdfReportButton.jsx'
 
 // The other jobs raised with this one that are where it is: the ones a move
 // "for all" would take along.
@@ -136,6 +137,8 @@ export function WODetail({ woId, onClose, onUpdate, onOpen, canTransition, canEd
           <div style={{ fontFamily: 'var(--ff-d)', fontSize: 15, fontWeight: 700, color: 'var(--n950)', letterSpacing: '-.2px', lineHeight: 1.3 }}>{wo.title}</div>
         </div>
         <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+          <PdfReportButton kind="work-orders" id={wo.id} label="PDF"
+            style={{ height: 40, padding: '0 10px', border: '1px solid var(--n200)', borderRadius: 4, background: 'var(--n0)', fontSize: 11, fontWeight: 500, color: 'var(--n600)', fontFamily: 'inherit' }} />
           {canEdit && (
             <button onClick={() => setEditing(true)} title="Edit work order" className="row-action" style={{ height: 40, padding: '0 10px', border: '1px solid var(--n200)', borderRadius: 4, background: 'var(--n0)', fontSize: 11, fontWeight: 500, color: 'var(--n600)', fontFamily: 'inherit' }}>
               Edit

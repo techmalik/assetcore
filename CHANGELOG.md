@@ -26,6 +26,16 @@ first licensed release shipped to a client (NGML).
   **Download the template** and **Import from Excel**: one sheet per
   checklist, one row per item. Anything wrong is reported by sheet and row,
   and a checklist whose name is already in use is left as it is.
+- **A PDF report of any inspection, work order, maintenance task or defect.**
+  Each has a **PDF** button. The report carries the organisation's logo and
+  name, the record's details, and lines to sign and date; its footer names
+  who generated it (name and email), when, and the page number. A completed
+  inspection prints its checklist with every answer, reading and remark, its
+  findings, and the defects it raised. One not yet done prints as a blank form
+  to fill in by hand where there is no connection. Each download is recorded
+  in the audit trail.
+- **The logo on reports can be changed.** Settings, Organisation, **Logo on
+  PDF reports**: upload a PNG or JPEG, or go back to the built-in one.
 - The Complete Inspection form shows the station and the asset's maker, model
   and serial number, so they are not typed in again.
 

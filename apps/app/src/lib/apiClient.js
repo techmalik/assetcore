@@ -128,9 +128,12 @@ export function saveBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(href), 10_000)
 }
 
+/** Saves what `path` answers. Without a `filename`, under the name the server
+ * gave it (a generated report names itself after its record). */
 async function download(path, filename) {
   const res = await raw(path)
-  saveBlob(await res.blob(), filename)
+  const named = /filename="([^"]+)"/.exec(res.headers?.get?.('Content-Disposition') || '')?.[1]
+  saveBlob(await res.blob(), filename || named || 'download')
 }
 
 // For inline display (<img>, "View document"). The caller revokes the URL.
