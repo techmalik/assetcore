@@ -31,7 +31,7 @@ const MAX_DESCRIPTION = 4000
 
 type Item = string | { item: string; section?: string; value_label?: string }
 
-export type WorkbookChecklist = {
+type WorkbookChecklist = {
   sheet: string
   name: string
   kind: typeof INSPECTION_KINDS[number]
