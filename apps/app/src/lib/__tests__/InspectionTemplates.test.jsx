@@ -9,6 +9,8 @@ vi.mock('../db/inspections', () => ({
   deleteInspectionTemplate: vi.fn(),
   uploadTemplateProcedure: vi.fn(),
   removeTemplateProcedure: vi.fn(),
+  downloadChecklistTemplate: vi.fn(),
+  importChecklists: vi.fn(),
   ANSWER_STYLES: [['pass_fail', 'Pass / Fail / N/A'], ['yes_no', 'Yes / No / N/A']],
 }))
 vi.mock('../db/categories', () => ({ listCategories: vi.fn() }))
@@ -18,7 +20,7 @@ import InspectionTemplates from '../../components/InspectionTemplates.jsx'
 import { ConfirmProvider } from '../ConfirmContext'
 import {
   listInspectionTemplates, createInspectionTemplate, updateInspectionTemplate, deleteInspectionTemplate,
-  uploadTemplateProcedure, removeTemplateProcedure,
+  uploadTemplateProcedure, removeTemplateProcedure, downloadChecklistTemplate, importChecklists,
 } from '../db/inspections'
 import { listCategories } from '../db/categories'
 
@@ -156,30 +158,35 @@ describe('InspectionTemplates', () => {
     expect(removeTemplateProcedure).not.toHaveBeenCalled()
   })
 
-  it('imports a checklist file, matching asset types by name and leaving a name in use alone', async () => {
-    createInspectionTemplate
-      .mockResolvedValueOnce({ id: 'n1' })
-      .mockRejectedValueOnce(Object.assign(new Error('duplicate_name'), { code: 'duplicate_name', status: 409 }))
-    uploadTemplateProcedure.mockResolvedValue({})
+  it('imports an Excel file and says what happened to each sheet', async () => {
+    importChecklists.mockResolvedValue({ results: [
+      { sheet: 'UPS', name: 'UPS inspection', status: 'created', items: 16, unknown_asset_types: ['Switchgear'] },
+      { sheet: 'Pump', name: 'Pump walkdown', status: 'skipped' },
+      { sheet: 'Bad', name: '', status: 'error', errors: ['The checklist name is empty.', 'Row 9: the item is longer than 300 characters.'] },
+    ] })
+    const onChanged = vi.fn()
+    open({ onChanged })
+    await screen.findByText('Pump walkdown')
+    const file = new File(['PK'], 'checklists.xlsx')
+    fireEvent.change(screen.getByLabelText('Checklist file to import'), { target: { files: [file] } })
+    await waitFor(() => expect(importChecklists).toHaveBeenCalledWith(file))
+    const note = await screen.findByRole('status')
+    expect(note.textContent).toContain('Added 1:UPS inspection (16 items)')
+    expect(note.textContent).toContain('the name is already in use:Pump walkdown')
+    expect(note.textContent).toContain('Not added: Sheet "Bad".')
+    expect(note.textContent).toContain('Row 9: the item is longer than 300 characters.')
+    expect(note.textContent).toContain('UPS inspection: Switchgear')
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+  })
+
+  it('says in plain words when the file is not a checklist file, and offers the template', async () => {
+    importChecklists.mockRejectedValue(Object.assign(new Error('no_checklists'), { code: 'no_checklists', status: 400 }))
     open()
     await screen.findByText('Pump walkdown')
-    const json = new File([JSON.stringify({ checklists: [
-      { name: 'UPS inspection', kind: 'condition', answer_style: 'yes_no', asset_types: ['ups', 'Switchgear'], procedure_file: 'ups.docx', items: ['A', { item: 'B', section: 'S' }] },
-      { name: 'Pump walkdown', items: ['A'] },
-    ] })], 'checklists.json', { type: 'application/json' })
-    const doc = new File(['PK'], 'ups.docx')
-    fireEvent.change(screen.getByLabelText('Checklist file to import'), { target: { files: [json, doc] } })
-    await waitFor(() => expect(createInspectionTemplate).toHaveBeenCalledTimes(2))
-    expect(createInspectionTemplate).toHaveBeenNthCalledWith(1, {
-      name: 'UPS inspection', kind: 'condition', description: null, active: true, answer_style: 'yes_no',
-      asset_category_ids: ['c-ups'], items: ['A', { item: 'B', section: 'S' }],
-    })
-    await waitFor(() => expect(uploadTemplateProcedure).toHaveBeenCalledWith('n1', doc))
-    const note = await screen.findByRole('status')
-    expect(note.textContent).toContain('Added 1:UPS inspection')
-    expect(note.textContent).toContain('the name is already in use:Pump walkdown')
-    expect(note.textContent).toContain('UPS inspection: Switchgear')
-    expect(note.textContent).not.toContain('Procedure document')
+    fireEvent.change(screen.getByLabelText('Checklist file to import'), { target: { files: [new File(['PK'], 'assets.xlsx')] } })
+    expect((await screen.findByRole('status')).textContent).toContain('There is no checklist in that file.')
+    fireEvent.click(screen.getByText('↓ Download the template'))
+    expect(downloadChecklistTemplate).toHaveBeenCalled()
   })
 
   it('deletes only after the question is confirmed', async () => {

@@ -3,6 +3,7 @@ import { ownerPool } from '../../db.js'
 import { requirePlatformCap } from '../../middleware/platformRbac.js'
 import { writePlatformAuditLog } from '../../audit.js'
 import { buildSet, buildInsert } from '../../sqlUtil.js'
+import { installBuiltInChecklistsQuietly } from '../../services/builtInChecklists.js'
 
 export const orgsRouter = Router()
 
@@ -43,6 +44,8 @@ orgsRouter.post('/orgs', requirePlatformCap('org:write'), async (req, res) => {
   )
   const org = rows[0]
   await writePlatformAuditLog({ actorId: req.claims!.sub, action: 'org.create', targetType: 'org', targetId: org.id, orgId: org.id, after: org, ip: req.ip })
+  // A new organisation starts with the built-in checklists (0046).
+  await installBuiltInChecklistsQuietly(org.id)
   res.status(201).json({ org })
 })
 

@@ -163,7 +163,7 @@ export function parseCriticality(v: string): typeof CRITICALITIES[number] | '' |
 
 // ── Reading a workbook ───────────────────────────────────────────────────────
 
-function cellText(value: ExcelJS.CellValue): string {
+export function cellText(value: ExcelJS.CellValue): string {
   if (value == null) return ''
   if (value instanceof Date) return isoDate(value)
   if (typeof value === 'object') {
@@ -181,12 +181,8 @@ export class SpreadsheetError extends Error {
   constructor(public code: 'unreadable_spreadsheet' | 'empty_spreadsheet' | 'legacy_xls') { super(code) }
 }
 
-/**
- * The first worksheet of an .xlsx file as rows keyed by its header row. The
- * header is the first row with anything in it; rows that are entirely empty
- * are dropped, as are columns with no header.
- */
-export async function readWorkbookRows(buf: Buffer): Promise<{ sheet: string; rows: ImportRow[] }> {
+/** An uploaded .xlsx file opened, or a SpreadsheetError saying why not. */
+export async function openWorkbook(buf: Buffer): Promise<ExcelJS.Workbook> {
   // .xls (Excel 97–2003) is a different container that exceljs cannot read.
   if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))) {
     throw new SpreadsheetError('legacy_xls')
@@ -200,6 +196,16 @@ export async function readWorkbookRows(buf: Buffer): Promise<{ sheet: string; ro
   } catch {
     throw new SpreadsheetError('unreadable_spreadsheet')
   }
+  return wb
+}
+
+/**
+ * The first worksheet of an .xlsx file as rows keyed by its header row. The
+ * header is the first row with anything in it; rows that are entirely empty
+ * are dropped, as are columns with no header.
+ */
+export async function readWorkbookRows(buf: Buffer): Promise<{ sheet: string; rows: ImportRow[] }> {
+  const wb = await openWorkbook(buf)
   const ws = wb.worksheets.find((w) => w.actualRowCount > 0)
   if (!ws) throw new SpreadsheetError('empty_spreadsheet')
 

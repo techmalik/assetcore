@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import type { PoolClient } from 'pg'
+import multer from 'multer'
 import { withOrgContext } from '../db.js'
 import { claimsFromReq } from '../claims.js'
 import { requireCap, hasCap } from '../middleware/rbac.js'
@@ -13,6 +14,8 @@ import { refreshAssetHealth } from '../healthService.js'
 import { isSiteShutdown, SITE_SHUTDOWN_ERROR } from '../siteShutdown.js'
 import { listQuery } from '../http/query.js'
 import { parseOr400 } from '../http/validate.js'
+import { SpreadsheetError } from '../services/assetImportRows.js'
+import { buildChecklistTemplate, readChecklistWorkbook } from '../services/checklistWorkbook.js'
 import { INSPECTION_KINDS, INSPECTION_STATUSES, CHECKLIST_RESULTS, CHECKLIST_ANSWER_STYLES, PM_FREQUENCIES } from '@assetcore/domain'
 
 export const inspectionsRouter = Router()
@@ -523,6 +526,70 @@ inspectionsRouter.delete('/inspection-templates/:id/procedure', requireCap('insp
   if (!result) return res.status(404).json({ error: 'not_found' })
   if (result.removed) await deleteUploadedFile(req.claims!.org_id!, result.removed)
   res.json(result.row)
+})
+
+// ── Checklists from Excel ────────────────────────────────────────────────────
+// The way a batch of checklists gets in without typing each item: download
+// the template, fill a sheet per checklist, upload it. The workbook is read
+// in memory and never stored.
+
+inspectionsRouter.get('/inspection-templates/import-template', requireCap('inspection:update'), async (req, res) => {
+  const types = await withOrgContext(claimsFromReq(req), (c) =>
+    c.query('select name from public.asset_categories order by name').then((r) => r.rows.map((x) => x.name as string)))
+  const file = await buildChecklistTemplate(types)
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  res.setHeader('Content-Disposition', 'attachment; filename="checklist-template.xlsx"')
+  res.send(file)
+})
+
+const checklistWorkbook = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } })
+
+inspectionsRouter.post('/inspection-templates/import', requireCap('inspection:update'), (req, res, next) => {
+  checklistWorkbook.single('file')(req, res, (err: unknown) => {
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') return void res.status(400).json({ error: 'file_too_large' })
+    if (err) return next(err as Error)
+    next()
+  })
+}, async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'missing_file' })
+  let sheets
+  try {
+    sheets = await readChecklistWorkbook(req.file.buffer)
+  } catch (err) {
+    if (err instanceof SpreadsheetError) return res.status(400).json({ error: err.code })
+    throw err
+  }
+  if (!sheets.length) return res.status(400).json({ error: 'no_checklists' })
+
+  // One answer per sheet: created, skipped (the name is in use, so the
+  // checklist already there is left as it is), or error with what to fix.
+  const results = await withOrgContext(claimsFromReq(req), async (c) => {
+    const { rows: types } = await c.query('select id, lower(btrim(name)) as name from public.asset_categories')
+    const typeId = new Map(types.map((t) => [t.name as string, t.id as string]))
+    const out: Record<string, unknown>[] = []
+    for (const sheet of sheets) {
+      if (sheet.errors.length) { out.push({ sheet: sheet.sheet, name: sheet.name, status: 'error', errors: sheet.errors }); continue }
+      const { rowCount: taken } = await c.query(
+        'select 1 from public.inspection_templates where name = $1 and deleted_at is null', [sheet.name]
+      )
+      if (taken) { out.push({ sheet: sheet.sheet, name: sheet.name, status: 'skipped' }); continue }
+      const ids = [...new Set(sheet.asset_types.map((t) => typeId.get(t.toLowerCase())).filter((id): id is string => !!id))]
+      const unknown = sheet.asset_types.filter((t) => !typeId.has(t.toLowerCase()))
+      const { rows } = await c.query(
+        `insert into public.inspection_templates
+           (org_id, created_by, name, kind, description, items, active, answer_style, asset_category_ids)
+         values (current_org_id(), current_user_id(), $1, $2, $3, $4::jsonb, true, $5, $6::uuid[])
+         returning id`,
+        [sheet.name, sheet.kind, sheet.description, JSON.stringify(sheet.items), sheet.answer_style, ids]
+      )
+      await auditFromReq(c, req, {
+        action: 'inspection.template.create', entityType: 'inspection_template', entityId: rows[0].id,
+        after: { name: sheet.name, kind: sheet.kind, items: sheet.items.length, via: 'Excel import' } })
+      out.push({ sheet: sheet.sheet, name: sheet.name, status: 'created', items: sheet.items.length, unknown_asset_types: unknown })
+    }
+    return out
+  })
+  res.json({ results })
 })
 
 inspectionsRouter.delete('/inspection-templates/:id', requireCap('inspection:update'), async (req, res) => {

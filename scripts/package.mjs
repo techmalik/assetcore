@@ -68,6 +68,8 @@ copy('apps/api/package.json')
 copy('apps/api/Dockerfile')
 
 copy('db/migrations')
+// The checklists and procedure documents the API installs on start.
+copy('db/builtin')
 
 copy('deploy/docker-compose.yml')
 copy('deploy/.env.deploy.example')

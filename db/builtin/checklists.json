@@ -1,0 +1,272 @@
+{
+  "checklists": [
+    {
+      "key": "earthing-systems",
+      "name": "Field Inspection of Earthing Systems",
+      "kind": "condition",
+      "answer_style": "yes_no",
+      "asset_types": [
+        "Earthing System"
+      ],
+      "procedure_file": "FIELD INSPECTION OF EARTHING SYSTEMS_AssetCore.docx",
+      "description": "CAUTION\n• Ensure that the weather condition is clement with no indication of rainfall and thunderstorm when carrying out the inspection and tests.\n• Ensure the PE cable/conductor is disconnected from the earth electrode before carrying out test.\n\nOperations unit should be aware of all work being carried out.",
+      "items": [
+        {
+          "item": "Check that Earth bosses, clamps, electrodes, and bonding links are not corroded and in good condition. Clean and grease where necessary",
+          "section": "Control Building Electrical Safety Earthing Systems"
+        },
+        {
+          "item": "Check that earth cable connections are tight and with cable in good condition",
+          "section": "Control Building Electrical Safety Earthing Systems"
+        },
+        {
+          "item": "Check that earth bus bars of control building power supply systems are free from corrosion or damage",
+          "section": "Control Building Electrical Safety Earthing Systems"
+        },
+        {
+          "item": "Check that the earth pit is accessible with chamber and cover provided.",
+          "section": "Control Building Electrical Safety Earthing Systems"
+        },
+        {
+          "item": "Check Earth electrode resistance is less than 5-ohms",
+          "value_label": "Measured resistance (ohms)",
+          "section": "Control Building Electrical Safety Earthing Systems"
+        },
+        {
+          "item": "Check continuity of Protective Earth (PE) cable from earth busbar to earth electrode.",
+          "section": "Control Building Electrical Safety Earthing Systems"
+        },
+        {
+          "item": "Check that Earth bosses, clamps, electrodes, and bonding links are not corroded and in good condition. Clean and grease where necessary",
+          "section": "Plant Safety Earthing Systems"
+        },
+        {
+          "item": "Check that earth cable connections are tight and with cable in good condition",
+          "section": "Plant Safety Earthing Systems"
+        },
+        {
+          "item": "Check that metalworks (pipes, vessels) are bonded to earth bus bar",
+          "section": "Plant Safety Earthing Systems"
+        },
+        {
+          "item": "Check that earth bus bars are not corroded or damaged",
+          "section": "Plant Safety Earthing Systems"
+        },
+        {
+          "item": "Check that the earth pit is accessible with chamber and cover provided.",
+          "section": "Plant Safety Earthing Systems"
+        },
+        {
+          "item": "Check Earth electrode resistance is less than 5-ohms",
+          "value_label": "Measured resistance (ohms)",
+          "section": "Plant Safety Earthing Systems"
+        },
+        {
+          "item": "Check continuity of Protective Earth (PE) cable from earth busbar to earth electrode.",
+          "section": "Plant Safety Earthing Systems"
+        },
+        {
+          "item": "Check that Earth bosses, clamps, electrodes, and bonding links are not corroded and in good condition. Clean and grease where necessary",
+          "section": "Plant Instrument Earthing Systems"
+        },
+        {
+          "item": "Check that earth cable connections are tight and with cable in good condition",
+          "section": "Plant Instrument Earthing Systems"
+        },
+        {
+          "item": "Check that field instrument and devices (transmitters, flow computers, instrument panels) are bonded to earth bus bar",
+          "section": "Plant Instrument Earthing Systems"
+        },
+        {
+          "item": "Check earth bus bars of the instrument earth system is without corrosion or damage",
+          "section": "Plant Instrument Earthing Systems"
+        },
+        {
+          "item": "Check that the earth pit is accessible with chamber and cover provided.",
+          "section": "Plant Instrument Earthing Systems"
+        },
+        {
+          "item": "Check Earth electrode resistance is less than 5-ohms",
+          "value_label": "Measured resistance (ohms)",
+          "section": "Plant Instrument Earthing Systems"
+        },
+        {
+          "item": "Check continuity of Protective Earth (PE) cable from earth busbar to earth electrode.",
+          "section": "Plant Instrument Earthing Systems"
+        },
+        {
+          "item": "Check that Earth bosses, clamps, electrodes, and bonding links are not corroded and in good condition. Clean and grease where necessary",
+          "section": "Lightning Protection Earthing System"
+        },
+        {
+          "item": "Check that earth conductor connections are tight and with conductor in good condition",
+          "section": "Lightning Protection Earthing System"
+        },
+        {
+          "item": "Check that the earth pit is accessible with chamber and cover provided.",
+          "section": "Lightning Protection Earthing System"
+        },
+        {
+          "item": "Check Earth electrode resistance is less than 5-ohms",
+          "value_label": "Measured resistance (ohms)",
+          "section": "Lightning Protection Earthing System"
+        },
+        {
+          "item": "Check continuity of Protective Earth (PE) conductor from air terminal unit to earth electrode.",
+          "section": "Lightning Protection Earthing System"
+        }
+      ]
+    },
+    {
+      "key": "gas-turbine-meters",
+      "name": "Field Inspection of Gas Turbine Meters",
+      "kind": "condition",
+      "answer_style": "yes_no",
+      "asset_types": [
+        "Turbine Meter"
+      ],
+      "procedure_file": "FIELD INSPECTION OF GAS TURBINE METERS_AssetCore.docx",
+      "description": "Operations unit should be made aware of all maintenance works.\nEnsure that any MOS required is applied prior to any fieldwork commencing.\n\nBeware of trapped gas when accessing ancillary devices (strainers, gauges, and transmitters). Ensure proper isolation and depressurization and use of appropriate PPE.",
+      "items": [
+        "Check that the meter and ancillaries are protected from weather conditions",
+        "Check for leaks on the meter body, piping and flanges",
+        "Check that meter body and flanges are without corrosion",
+        "Check Y-strainer for entrained liquids and drain and clean filter element where necessary",
+        "Check that the meter oil pump is functional and in good condition",
+        "Check there is oil in the lubricant tank and top up with Shell Tellus S2 MA 10 or another lubricating oil with 2 to 4°E at 25°C",
+        "Check that meter is lubricated by applying 6 strokes of oil pump lever",
+        "Check that there is oil left in the lubricant tank after lubrication",
+        "Check that counter sight glass is visible and without defects",
+        "Check mechanical counter readout transitions smoothly",
+        "Check that pressure and temperature measuring instruments are functional and without defects",
+        "Check that all cable glands and cable connectors are tight, and shrouds are in good condition. Ensure the earthing cable on the flowmeter electronic enclosure is intact",
+        "Check for correct supply voltage at transmitter.",
+        "Check all connections for tightness, damage or corrosion",
+        "Connect Hart communicator to the loop, record transmitter parameters and check with data sheet that all parameters are correct.",
+        "Check Flowmeter transmitter / Sensor body bolts are tight and not corroded.",
+        "Check that there is signal handshake between meter and flow computer or volume corrector",
+        "Check that volume corrector and/or flow computer are without physical defects",
+        "Check for accuracy of flow computer and/or volume corrector by comparing with manual computation results",
+        "Check that calibration record of meter, pressure and temperature indicators are valid and up to date",
+        "Check the internal components of the meter if the counter is observed defective",
+        "Check that turbine meters rotation has been done in last 3-months for systems with redundant meters"
+      ]
+    },
+    {
+      "key": "ups-systems",
+      "name": "Field Inspection of UPS Systems",
+      "kind": "condition",
+      "answer_style": "yes_no",
+      "asset_types": [
+        "UPS"
+      ],
+      "procedure_file": "FIELD INSPECTION OF UPS SYSTEMS_AssetCore.docx",
+      "description": "CAUTION\n• Ensure that all sources of power are isolated, locked and unit proved dead before opening the covers.\n• Ensure compliance with approved switching programme by OEM whenever work will be performed on the UPS system.\n• For all other activities that must be performed with the unit connected to the power supply, all necessary safety precautions must be taken into consideration.\n\nOperations unit should be aware of all work being carried out.",
+      "items": [
+        "Check that the ambient temperature around the UPS is not more than 40 °C (104 °F, noncondensing conditions).",
+        "Check that UPS is not operated near water and is protected from the outside weather and sunshine.",
+        "Check that the surroundings of the UPS are uncluttered, clean, and free from excess moisture.",
+        "Check that excessive amount of dust in the operating environment of the UPS is not present",
+        "Check that the air intakes (vents on the front doors) and exhaust opening (back of the UPS cabinet sections) are not blocked.",
+        "Check for mechanical damage and remove any foreign bodies",
+        "Check unit for accumulation of dirt and dust and clean",
+        "Check that bolted connections are not loosed and re-torque where necessary",
+        "Check that UPS terminals, wiring and connections do not exhibit evidence of overheating.",
+        "Check earthing connections for tightness",
+        "Check unit for any abnormal noise",
+        "Check fan operation and ventilation. Ensure that there is free flow of air through the unit",
+        "Check the service and alarm logs and record any corrective action required",
+        "Check that the UPS is in the normal operation mode (i.e. the green status indicator is lit)",
+        "Perform functional test on the unit and ensure autonomy time of: 30 minutes for all plant vital services; 8 hours for telecommunication and radio systems. (Properly switching off and switching on in accordance with manufacturer’s instructions.)",
+        {
+          "item": "Examine and record the system parameters on the control panel",
+          "value_label": "Output voltage, load, efficiency, battery status"
+        }
+      ]
+    },
+    {
+      "key": "water-bath-heaters",
+      "name": "Field Inspection of Water Bath Heaters",
+      "kind": "condition",
+      "answer_style": "yes_no",
+      "asset_types": [
+        "Water Bath Heater"
+      ],
+      "procedure_file": "FIELD INSPECTION OF WATER BATH HEATER_AssetCore.doc",
+      "description": "Checklist No: WBH.001\n\nOperations and HSE units should be aware of all work being carried out.\nEnsure that any MOS required is applied prior to any fieldwork commencing.\n\n• Close and detailed inspection steps shall be done only where possible, e.g. when the heater is down.\n• The work instruction covers water bath heaters in general. Inspections should be done on accessories as applicable to each heater.\n• Generally check for vibrations on tubings, accessories, pipe fittings and supports. Also check for non-standard fittings.",
+      "items": [
+        "Check all the heater supports for stability, damage and corrosion",
+        "Check that the heater piping and shell are without corrosion",
+        "Check for water leaks on the heater shell",
+        "Check all piping and tubing connections for gas leaks",
+        "Check that there is no any moisture, condensation or loose connections in the control panel",
+        "Check that the sight glass is visible and without defects",
+        "Check that the orifices, burner and pilot fittings for tightness",
+        "Check that the Ignitor is positioned correctly",
+        "Check that the pilot nozzle maintains appropriate distance from the main burner nozzle to avoid gas saturation and backfiring",
+        "Check for proper grounding of the burner system",
+        "Check the flame arrestor element for clogging/dirts and clean where necessary",
+        "Check the burner and pilot light periodically to ensure it is kept clean from soot or other foreign matter",
+        "Check the fire tube periodically for scale and other solids accumulation",
+        "Check that there is enough water in the expansion tank to maintain the water level",
+        "Check the BMS panel for cable disconnection/loose contacts",
+        {
+          "item": "Isolate the pilot line valve and power up to check for ignition",
+          "section": "Check for functionality test on the pilot and main burner as follows:"
+        },
+        {
+          "item": "Power up the heater and isolate the main burner line pressure if possible and observe the pilot flame",
+          "section": "Check for functionality test on the pilot and main burner as follows:"
+        },
+        {
+          "item": "If the pilot flame sustained, open the main burner line pressure and allow both the pilot and main burner to run",
+          "section": "Check for functionality test on the pilot and main burner as follows:"
+        },
+        {
+          "item": "Observe the main burner cut off at a predetermined set point",
+          "section": "Check for functionality test on the pilot and main burner as follows:"
+        },
+        {
+          "item": "Check the pilot burner nozzle and the ignition electrode for misalignment or clogging",
+          "section": "Check for functionality test on the pilot and main burner as follows:"
+        },
+        "Check the gas strainer for debris/condensate. Pull the filter and clean where necessary.",
+        "Check the heater line pressure to ensure that it is within design range",
+        "Check that the Regulator air supply is adequate (3 - 15psi or 6 - 30psi). Inspect the Regulator plug/disc assemblies if not responding",
+        "Check the filter element that feeds pneumatic lines for clogging/dirts (replace where necessary)",
+        "Check that the Pressure Safety Valve and Temperature Control Valve (TCV) calibration are valid",
+        "Check TCV plug and seat periodically to ensure they are clean",
+        "Check that there is lubricant oil in Kimray Valves",
+        "Check Electrical Junction boxes, de-moisturize and re-tighten loosed cable terminations",
+        "Check that the water in the heater is clean and non-corrosive at all times. Carry out bi-annual sampling and analysis of the bath media for pH, glycol and inhibitor concentration",
+        "Check that the solenoid valve cable gland is tight, shroud is fitted and in good condition. Confirm that cable is tagged correctly, SOV internals are dry and the terminations are tight, checks that the tubing connections have no leak."
+      ]
+    },
+    {
+      "key": "water-pumps",
+      "name": "Field Inspection of Water Pumps",
+      "kind": "condition",
+      "answer_style": "yes_no",
+      "asset_types": [
+        "Water Pump"
+      ],
+      "procedure_file": "Field Inspection of Water Pumps_AssetCore.docx",
+      "description": "The Operations unit should be made aware of all maintenance works.\nBefore conducting the inspection, review the pump specifications and gather any specific tools or materials recommended by the pump manufacturer.\nPower off the pump and apply lockout/tagout before electrical or mechanical checks.",
+      "items": [
+        "Clean the pump and nearby region to remove any debris.",
+        "Check the pump exterior for any leaks.",
+        "Check the mechanical seals. There should be no signs of visible leakage.",
+        "Check for excessive pump vibration or unusual noises.",
+        "Check for foaming or oil discoloration.",
+        "Check bearing temperature for overheating.",
+        "Clean bearing covers if needed.",
+        "Top up oil to bearing reservoirs if needed.",
+        "Check the pump and motor for any vibration damage.",
+        "Grease bearings as needed.",
+        "Check all hold-down bolts for tightness to reduce vibration.",
+        "If needed, inspect the shaft pump alignment.",
+        "Inspect coupling alignment."
+      ]
+    }
+  ]
+}

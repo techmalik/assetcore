@@ -17,9 +17,15 @@ first licensed release shipped to a client (NGML).
 - **The right checklist for the asset.** A checklist names the asset types it
   is for. Raising an inspection for an asset offers only the checklists for
   its type, and picks the checklist when there is exactly one.
-- **Import checklists.** Inspections, Checklists, **Import** adds checklists
-  from a checklist file, with their procedure documents when they are picked
-  along with it. A checklist whose name is already in use is left as it is.
+- **Five checklists ship with the app.** Field inspection of earthing
+  systems, gas turbine meters, UPS systems, water bath heaters and water
+  pumps, each with its procedure document attached. They are there from the
+  first sign-in and are the organisation's to edit, deactivate or delete; a
+  deleted one is not put back by an update.
+- **Add checklists from Excel.** Integrity, Inspections, Checklists has
+  **Download the template** and **Import from Excel**: one sheet per
+  checklist, one row per item. Anything wrong is reported by sheet and row,
+  and a checklist whose name is already in use is left as it is.
 - The Complete Inspection form shows the station and the asset's maker, model
   and serial number, so they are not typed in again.
 

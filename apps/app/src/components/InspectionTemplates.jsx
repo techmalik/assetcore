@@ -14,7 +14,7 @@ import Modal from './Modal.jsx'
 import { Field, FormError } from './form.jsx'
 import {
   listInspectionTemplates, createInspectionTemplate, updateInspectionTemplate, deleteInspectionTemplate,
-  uploadTemplateProcedure, removeTemplateProcedure, ANSWER_STYLES,
+  uploadTemplateProcedure, removeTemplateProcedure, downloadChecklistTemplate, importChecklists, ANSWER_STYLES,
 } from '../lib/db/inspections'
 import { listCategories } from '../lib/db/categories'
 import { downloadFile } from '../lib/db/files'
@@ -74,20 +74,6 @@ function blankForm(kinds) {
     name: '', kind: kinds.some(([k]) => k === 'condition') ? 'condition' : kinds[0]?.[0] || '', description: '',
     answer_style: 'pass_fail', asset_category_ids: [], groups: [{ title: '', items: [blankItem()] }], active: true,
   }
-}
-
-const readText = (file) => new Promise((resolve, reject) => {
-  const reader = new FileReader()
-  reader.onload = () => resolve(String(reader.result))
-  reader.onerror = () => reject(reader.error)
-  reader.readAsText(file)
-})
-
-/** What an import file may hold: { checklists: [...] }, or the list itself. */
-function checklistsIn(parsed) {
-  const list = Array.isArray(parsed) ? parsed : parsed?.checklists
-  if (!Array.isArray(list) || !list.length) throw new Error('no_checklists')
-  return list
 }
 
 /**
@@ -222,60 +208,31 @@ export default function InspectionTemplates({ kinds, onClose, onChanged }) {
     catch (e) { toast.error(errorText(e, 'Could not open the procedure document.')) }
   }
 
-  // Import: a checklist file (.json) and, picked with it, any procedure
-  // documents it names. A checklist whose name is already in use is left as
-  // it is, so the same file can be imported twice without doubling anything.
-  const importFiles = async (fileList) => {
-    const files = [...fileList]
-    const jsonFile = files.find((f) => f.name.toLowerCase().endsWith('.json'))
-    if (!jsonFile) return setImportNote({ error: 'Choose a checklist file (.json). Procedure documents can be picked along with it.' })
+  // Import: the Excel template, filled in. One sheet is one checklist. The
+  // server answers sheet by sheet, and a checklist whose name is already in
+  // use is left as it is, so the same file can be imported twice.
+  const importFile = async (file) => {
     setImporting(true); setImportNote(null)
-    const note = { created: [], skipped: [], failed: [], unknownTypes: [], missingFiles: [], documentsPicked: files.length > 1 }
     try {
-      const list = checklistsIn(JSON.parse(await readText(jsonFile)))
-      const byName = new Map(assetTypes.map((c) => [c.name.trim().toLowerCase(), c.id]))
-      for (const c of list) {
-        const name = String(c?.name || '').trim()
-        if (!name || !Array.isArray(c.items) || !c.items.length) { note.failed.push(name || 'A checklist with no name'); continue }
-        const typeIds = []
-        for (const t of c.asset_types || []) {
-          const id = byName.get(String(t).trim().toLowerCase())
-          if (id) typeIds.push(id)
-          else note.unknownTypes.push(`${name}: ${t}`)
-        }
-        try {
-          const made = await createInspectionTemplate({
-            name, kind: kinds.some(([k]) => k === c.kind) ? c.kind : 'condition', description: c.description || null,
-            items: c.items, active: c.active !== false,
-            answer_style: ANSWER_STYLES.some(([k]) => k === c.answer_style) ? c.answer_style : 'pass_fail',
-            asset_category_ids: typeIds,
-          })
-          note.created.push(name)
-          if (c.procedure_file) {
-            const doc = files.find((f) => f.name === c.procedure_file)
-            if (!doc) note.missingFiles.push(`${name}: ${c.procedure_file}`)
-            else {
-              try { await uploadTemplateProcedure(made.id, doc) }
-              catch { note.missingFiles.push(`${name}: ${c.procedure_file}`) }
-            }
-          }
-        } catch (ex) {
-          if (ex?.code === 'duplicate_name') note.skipped.push(name)
-          else note.failed.push(name)
-        }
-      }
-      setImportNote(note)
-      if (note.created.length) {
-        toast.done('Checklists imported', `${note.created.length} added`)
+      const { results } = await importChecklists(file)
+      setImportNote({ results })
+      const added = results.filter((r) => r.status === 'created').length
+      if (added) {
+        toast.done('Checklists imported', `${added} added`)
         onChanged?.()
         load()
       }
-    } catch {
-      setImportNote({ error: 'That file is not a checklist file. It should be a .json file exported for AssetCore.' })
+    } catch (ex) {
+      setImportNote({ error: errorText(ex, 'That file could not be imported.') })
     } finally {
       setImporting(false)
       if (importInput.current) importInput.current.value = ''
     }
+  }
+
+  const getTemplate = async () => {
+    try { await downloadChecklistTemplate() }
+    catch (e) { toast.error(errorText(e, 'Could not download the template.')) }
   }
 
   if (editing) {
@@ -429,16 +386,17 @@ export default function InspectionTemplates({ kinds, onClose, onChanged }) {
       onClose={onClose}
       footer={<button type="button" onClick={onClose} className="btn btn-secondary" style={BTN}>Close</button>}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <p style={{ flex: 1, fontSize: 12, color: 'var(--n600)', lineHeight: 1.5 }}>
-          A checklist is the list of items an inspector works through. Pick one when you create an inspection.
-        </p>
-        <input ref={importInput} type="file" multiple hidden aria-label="Checklist file to import"
-          accept=".json,.pdf,.doc,.docx,application/json" onChange={(e) => e.target.files?.length && importFiles(e.target.files)} />
+      <p style={{ fontSize: 12, color: 'var(--n600)', lineHeight: 1.5, marginBottom: 10 }}>
+        A checklist is the list of items an inspector works through. Pick one when you create an inspection. To add
+        several at once, download the Excel template, fill in a sheet for each checklist, and import it.
+      </p>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+        <button type="button" onClick={startNew} className="btn btn-primary" style={{ height: 32, padding: '0 14px', fontSize: 13 }}>New checklist</button>
+        <input ref={importInput} type="file" hidden aria-label="Checklist file to import"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
         <button type="button" onClick={() => importInput.current?.click()} disabled={importing} className="btn btn-secondary"
-          title="Add checklists from a checklist file (.json). Pick its procedure documents along with it."
-          style={{ height: 32, padding: '0 14px', fontSize: 13, flexShrink: 0 }}>{importing ? 'Importing…' : 'Import'}</button>
-        <button type="button" onClick={startNew} className="btn btn-primary" style={{ height: 32, padding: '0 14px', fontSize: 13, flexShrink: 0 }}>New checklist</button>
+          style={{ height: 32, padding: '0 14px', fontSize: 13 }}>{importing ? 'Importing…' : 'Import from Excel'}</button>
+        <button type="button" onClick={getTemplate} style={{ ...LINK, fontSize: 12.5, color: 'var(--b600)' }}>↓ Download the template</button>
       </div>
       {importNote && <ImportNote note={importNote} onDismiss={() => setImportNote(null)} />}
       <FormError style={{ marginBottom: 10 }}>{listErr}</FormError>
@@ -469,32 +427,35 @@ export default function InspectionTemplates({ kinds, onClose, onChanged }) {
   )
 }
 
-/** What an import did, until it is dismissed: one line per outcome, and under
- * a line the checklists it is about. */
+/** What an import did, sheet by sheet, until it is dismissed. */
 function ImportNote({ note, onDismiss }) {
+  const results = note.results || []
+  const created = results.filter((r) => r.status === 'created')
+  const skipped = results.filter((r) => r.status === 'skipped')
+  const failed = results.filter((r) => r.status === 'error')
+  const untyped = created.filter((r) => r.unknown_asset_types?.length)
+  const named = (r) => r.name || `Sheet "${r.sheet}"`
   const groups = note.error ? [[note.error, []]] : [
-    note.created.length && [`Added ${note.created.length}:`, note.created],
-    note.skipped.length && ['Left as they are, because the name is already in use:', note.skipped],
-    note.failed.length && ['Could not be added:', note.failed],
-    note.unknownTypes.length && ['No asset type by that name. Tick the right one under Edit:', note.unknownTypes],
-    note.missingFiles.length && (note.documentsPicked
-      ? ['Procedure document not attached. Add it under Edit:', note.missingFiles]
-      : ['No procedure documents were picked with the file. Attach each one under Edit.', []]),
+    created.length && [`Added ${created.length}:`, created.map((r) => `${named(r)} (${r.items} item${r.items === 1 ? '' : 's'})`)],
+    skipped.length && ['Left as they are, because the name is already in use:', skipped.map(named)],
+    ...failed.map((r) => [`Not added: ${named(r)}. Fix these in the file and import it again:`, r.errors]),
+    untyped.length && ['No asset type by that name. Tick the right one under Edit:', untyped.map((r) => `${named(r)}: ${r.unknown_asset_types.join(', ')}`)],
+    created.length && ['Attach each procedure document under Edit.', []],
   ].filter(Boolean)
-  const bad = note.error || note.failed?.length
+  const bad = note.error || failed.length
   return (
     <div role="status" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', border: `1px solid ${bad ? 'var(--srbr)' : 'var(--n200)'}`, background: bad ? 'var(--srb)' : 'var(--n50)', borderRadius: 6, padding: '9px 11px', marginBottom: 10 }}>
       <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: bad ? 'var(--srt)' : 'var(--n700)', lineHeight: 1.55 }}>
-        {groups.length ? groups.map(([lead, names], i) => (
+        {groups.map(([lead, lines], i) => (
           <div key={i} style={{ marginTop: i ? 6 : 0 }}>
             <div>{lead}</div>
-            {names.length > 0 && (
+            {lines.length > 0 && (
               <ul style={{ margin: '2px 0 0', paddingLeft: 18 }}>
-                {names.map((n, k) => <li key={k}>{n}</li>)}
+                {lines.map((n, k) => <li key={k}>{n}</li>)}
               </ul>
             )}
           </div>
-        )) : 'Nothing in that file to add.'}
+        ))}
       </div>
       <button type="button" onClick={onDismiss} style={{ ...LINK, color: 'var(--n500)', flexShrink: 0 }}>Dismiss</button>
     </div>

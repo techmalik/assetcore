@@ -133,3 +133,17 @@ export async function uploadTemplateProcedure(id, file) {
 export async function removeTemplateProcedure(id) {
   return api.del(`/inspection-templates/${id}/procedure`)
 }
+
+// Checklists from Excel: the template to fill in, and the upload of it. The
+// import answers { results: [{ sheet, name, status, items, errors,
+// unknown_asset_types }] }, one per sheet; status is created, skipped (the
+// name is already in use) or error.
+export async function downloadChecklistTemplate() {
+  return api.download('/inspection-templates/import-template', 'checklist-template.xlsx')
+}
+
+export async function importChecklists(file) {
+  const form = new FormData()
+  form.append('file', file)
+  return api.upload('/inspection-templates/import', form)
+}

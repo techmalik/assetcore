@@ -84,6 +84,7 @@ export const ERROR_MESSAGES = {
   // --- Import ---
   unreadable_spreadsheet: 'That file could not be read as a spreadsheet. Upload an Excel (.xlsx) or CSV file.',
   empty_spreadsheet: 'That spreadsheet has no rows under its header row.',
+  no_checklists: 'There is no checklist in that file. Start from the template: it has the rows the import looks for.',
   legacy_xls: 'That is an older Excel format (.xls). Open it in Excel, choose Save As, pick Excel Workbook (.xlsx), and upload that.',
 
   // --- Parts and stock ---
